@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aqua-Zdrój – SCADA na żywo</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface-1: #ffffff; --border: #e4e4e4; --grid: #ececec;
+    --text-primary: #191919; --text-secondary: #666666;
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --muted: #9c9c9c;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  .viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; padding: 20px 24px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  .sub { color: var(--text-secondary); font-size: 13px; }
+  .controls { margin-left: auto; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-secondary); }
+  .controls button { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+    border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .controls button[aria-pressed="true"] { border-color: var(--series-1); color: var(--series-1); font-weight: 600; }
+  .conn { display: inline-flex; gap: 6px; align-items: center; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tile-name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; display: inline-flex; gap: 4px; align-items: center;
+    border: 1px solid currentColor; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; margin-top: 12px; }
+  .kv div { font-size: 12px; color: var(--text-secondary); }
+  .kv b { display: block; font-size: 18px; color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .warn-line { margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+
+  section { margin-top: 22px; }
+  .sec-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 8px; position: relative; }
+  .card h3 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+  .card .unit { font-size: 12px; color: var(--text-secondary); }
+  svg { display: block; width: 100%; height: 170px; overflow: visible; }
+  .axis text { fill: var(--text-secondary); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; white-space: nowrap; z-index: 2; }
+  .tip .t { color: var(--text-secondary); margin-bottom: 2px; }
+  .tip .r { display: flex; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+
+  table { border-collapse: collapse; width: 100%; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  th { color: var(--text-secondary); font-weight: 600; }
+  details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <h1>Aqua-Zdrój – SCADA na żywo</h1>
+    <span class="sub conn"><span id="conn-dot" class="dot"></span><span id="conn-text">łączenie…</span></span>
+    <div class="controls" role="group" aria-label="Zakres czasu">
+      Zakres:
+      <button data-n="60" aria-pressed="false">1 min</button>
+      <button data-n="120" aria-pressed="true">2 min</button>
+      <button data-n="300" aria-pressed="false">5 min</button>
+    </div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section>
+    <div class="sec-head"><h2>Studnie głębinowe – pompy P1 i P2</h2>
+      <div class="legend"><span><i class="swatch" style="background:var(--series-1)"></i>RTU-01 (P1)</span>
+        <span><i class="swatch" style="background:var(--series-2)"></i>RTU-02 (P2)</span></div></div>
+    <div class="grid" id="wells"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Zbiornik centralny i magistrala</h2></div>
+    <div class="grid" id="tank"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Edge AI – wskaźnik anomalii</h2>
+      <div class="legend"><span><i class="swatch" style="background:var(--series-1)"></i>RTU-01</span>
+        <span><i class="swatch" style="background:var(--series-2)"></i>RTU-02</span>
+        <span><i class="swatch" style="background:var(--series-3)"></i>Zbiornik</span></div></div>
+    <div class="grid" id="ai"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Rejestr incydentów</h2><span class="sub" id="inc-count"></span></div>
+    <h3 style="font-size:13px;margin:12px 0 6px">Zakończone incydenty (czas trwania, dane ±5 s w pliku szczegółów)</h3>
+    <div id="summary"></div>
+    <h3 style="font-size:13px;margin:16px 0 6px">Dziennik zdarzeń</h3>
+    <div id="incidents"></div>
+  </section>
+
+  <section>
+    <details><summary>Tabela ostatnich odczytów</summary><div id="table"></div></details>
+  </section>
+</div>
+
+<script>
+const DEV = {
+  well_rtu_01:  { label: "Studnia RTU-01 (P1)", short: "RTU-01", color: "--series-1" },
+  well_rtu_02:  { label: "Studnia RTU-02 (P2)", short: "RTU-02", color: "--series-2" },
+  tank_main_01: { label: "Zbiornik centralny",   short: "Zbiornik", color: "--series-3" },
+};
+const WELL_CHARTS = [
+  ["pump_rpm", "Obroty pompy", "obr/min", 0],
+  ["motor_current_a", "Prąd silnika", "A", 1],
+  ["discharge_pressure_bar", "Ciśnienie tłoczenia", "bar", 2],
+  ["vibration_rms_mm_s", "Drgania RMS", "mm/s", 2],
+  ["bearing_temp_c", "Temperatura łożyska", "°C", 1],
+  ["gsm_signal_csq", "Sygnał GSM/LTE", "CSQ", 0],
+];
+const TANK_CHARTS = [
+  ["reported_water_level_m", "Poziom wody", "m", 2],
+  ["tank_capacity_pct", "Zapełnienie zbiornika", "%", 1],
+  ["network_main_pressure_bar", "Ciśnienie w magistrali", "bar", 2],
+  ["turbidity_ntu", "Mętność wody", "NTU", 2],
+];
+const STALE_MS = 15000;
+let N = 120, last = {};
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const fmtT = (ms) => new Date(ms).toLocaleTimeString("pl-PL");
+const fmt = (v, d) => (typeof v === "number" ? v.toLocaleString("pl-PL", { minimumFractionDigits: d, maximumFractionDigits: d }) : v ?? "–");
+
+
+function niceTicks(min, max, count = 4) {
+  if (min === max) { min -= 1; max += 1; }
+  const span = max - min, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0);
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, out = [];
+  for (let v = lo; v <= hi + step / 2; v += step) out.push(+v.toFixed(10));
+  out.dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)) + (String(step / mag).includes('.') ? 1 : 0);
+  return out;
+}
+
+function makeChart(parent, key, title, unit, dec, devices) {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `<h3>${title} <span class="unit">[${unit}]</span></h3>
+    <svg role="img" aria-label="${title}"></svg><div class="tip"></div>`;
+  parent.appendChild(card);
+  const svg = card.querySelector("svg"), tip = card.querySelector(".tip");
+  const chart = { key, dec, devices, svg, tip, card, series: {} };
+  svg.addEventListener("mousemove", (e) => hover(chart, e));
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; const g = svg.querySelector(".hover"); if (g) g.remove(); });
+  return chart;
+}
+
+function draw(chart, data) {
+  const { svg, key, dec, devices } = chart;
+  const W = svg.clientWidth || 400, H = 170, L = 44, R = 56, T = 8, B = 20;
+  const series = devices.map((d) => ({ d, pts: (data[d] || [])
+    .filter((r) => typeof r[key] === "number").map((r) => [Date.parse(r.timestamp), r[key]]) }));
+  const all = series.flatMap((s) => s.pts);
+  chart.series = series;
+  if (!all.length) { svg.innerHTML = `<text x="${L}" y="${H / 2}" class="axis" fill="currentColor">brak danych</text>`; return; }
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1000);
+  const ticks = niceTicks(Math.min(...ys), Math.max(...ys));
+  const y0 = ticks[0], y1 = ticks[ticks.length - 1];
+  const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
+  const sy = (y) => T + (1 - (y - y0) / (y1 - y0 || 1)) * (H - T - B);
+  chart.scale = { sx, sy, x0, x1, L, R, W, H, T, B };
+  const grid = css("--grid"), ink2 = css("--text-secondary"), surf = css("--surface-1");
+  let s = `<g class="axis">`;
+  for (const t of ticks) s += `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="${grid}" stroke-width="1"/>
+    <text x="${L - 6}" y="${sy(t) + 3}" text-anchor="end">${fmt(t, ticks.dec)}</text>`;
+  const mid = (x0 + x1) / 2;
+  for (const t of [x0, mid, x1]) s += `<text x="${sx(t)}" y="${H - 4}" text-anchor="${t === x0 ? "start" : t === x1 ? "end" : "middle"}">${fmtT(t)}</text>`;
+  s += `</g>`;
+  const labels = [];
+  for (const { d, pts } of series) {
+    if (!pts.length) continue;
+    const col = css(DEV[d].color);
+    s += `<polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+      points="${pts.map((p) => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ")}"/>`;
+    const [lx, ly] = pts[pts.length - 1];
+    s += `<circle cx="${sx(lx)}" cy="${sy(ly)}" r="4" fill="${col}" stroke="${surf}" stroke-width="2"/>`;
+    labels.push({ y: sy(ly), text: fmt(ly, dec) });
+  }
+ 
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 12) labels[i].y = labels[i - 1].y + 12;
+  for (const l of labels) s += `<text x="${W - R + 8}" y="${l.y + 4}" font-size="11" font-weight="600" fill="${css("--text-primary")}">${l.text}</text>`;
+  svg.innerHTML = s;
+}
+
+function hover(chart, e) {
+  if (!chart.scale) return;
+  const { sx, sy, x0, x1, L, R, W, H, T, B } = chart.scale;
+  const rect = chart.svg.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const tx = x0 + ((mx - L) / (W - L - R)) * (x1 - x0);
+  let rows = [], at = null;
+  for (const { d, pts } of chart.series) {
+    if (!pts.length) continue;
+    const p = pts.reduce((a, b) => (Math.abs(b[0] - tx) < Math.abs(a[0] - tx) ? b : a));
+    at = at ?? p[0];
+    rows.push({ d, p });
+  }
+  if (!rows.length) return;
+  let g = chart.svg.querySelector(".hover");
+  if (!g) { g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("class", "hover"); chart.svg.appendChild(g); }
+  const cx = sx(at);
+  g.innerHTML = `<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" stroke="${css("--text-secondary")}" stroke-width="1" stroke-dasharray="3 3"/>` +
+    rows.map(({ d, p }) => `<circle cx="${sx(p[0])}" cy="${sy(p[1])}" r="4" fill="${css(DEV[d].color)}" stroke="${css("--surface-1")}" stroke-width="2"/>`).join("");
+  chart.tip.innerHTML = `<div class="t">${fmtT(at)}</div>` + rows.map(({ d, p }) =>
+    `<div class="r"><i class="swatch" style="background:var(${DEV[d].color})"></i>${DEV[d].short}: <b>${fmt(p[1], chart.dec)}</b></div>`).join("");
+  chart.tip.style.display = "block";
+  const left = Math.min(cx + 12, rect.width - chart.tip.offsetWidth - 4);
+  chart.tip.style.left = `${left + 14}px`;
+  chart.tip.style.top = `${e.clientY - rect.top + 20}px`;
+}
+
+
+function deviceStatus(r) {
+  if (!r) return ["Brak danych", "--muted", "–"];
+  if (Date.now() - Date.parse(r.timestamp) > STALE_MS) return ["Brak łączności", "--warning", "⚠"];
+  const alert = r.ai_alert ?? "NONE", threat = r.ai_stride_threat ?? "NONE";
+  if (r.is_anomaly === true || alert !== "NONE" || threat !== "NONE") return ["ALARM", "--critical", "✖"];
+  return ["Online", "--good", "✔"];
+}
+
+function renderTiles(data) {
+  const el = document.getElementById("tiles");
+  el.innerHTML = Object.keys(DEV).map((d) => {
+    const r = (data[d] || []).at(-1);
+    const [txt, col, icon] = deviceStatus(r);
+    const kv = d === "tank_main_01"
+      ? [["Poziom", r?.reported_water_level_m, "m", 2], ["Zapełnienie", r?.tank_capacity_pct, "%", 1], ["Magistrala", r?.network_main_pressure_bar, "bar", 2]]
+      : [["Pompa", r?.pump_state, "", 0], ["Ciśnienie", r?.discharge_pressure_bar, "bar", 2], ["Drgania", r?.vibration_rms_mm_s, "mm/s", 2]];
+    const extra = [];
+    if (r && (r.ai_alert && r.ai_alert !== "NONE")) extra.push(`Edge AI: ${r.ai_alert}`);
+    if (r && (r.ai_stride_threat && r.ai_stride_threat !== "NONE")) extra.push(`STRIDE: ${r.ai_stride_threat}`);
+    if (r && r.public_ip_exposed === true) extra.push("publiczny adres IP modemu");
+    return `<div class="tile">
+      <div class="tile-head"><span class="tile-name"><i class="swatch" style="background:var(${DEV[d].color})"></i>${DEV[d].label}</span>
+        <span class="badge" style="color:var(${col})">${icon} ${txt}</span></div>
+      <div class="kv">${kv.map(([k, v, u, dd]) => `<div>${k}<b>${fmt(v, dd)} <small>${u}</small></b></div>`).join("")}</div>
+      <div class="warn-line">${r ? `Ostatni odczyt: ${fmtT(Date.parse(r.timestamp))} · anomalia AI: ${fmt(r.ai_anomaly_score, 3)}` : ""}
+        ${extra.length ? `<br>⚠ ${extra.join(" · ")}` : ""}</div></div>`;
+  }).join("");
+}
+
+function renderTable(data) {
+  const keys = ["timestamp", "is_anomaly", "pump_state", "pump_rpm", "motor_current_a", "discharge_pressure_bar", "vibration_rms_mm_s",
+    "reported_water_level_m", "tank_capacity_pct", "network_main_pressure_bar", "ai_anomaly_score"];
+  const rows = Object.keys(DEV).flatMap((d) => (data[d] || []).slice(-5).map((r) => ({ device: DEV[d].short, ...r })));
+  document.getElementById("table").innerHTML = `<table><tr><th>Urządzenie</th>${keys.map((k) => `<th>${k}</th>`).join("")}</tr>` +
+    rows.map((r) => `<tr><td>${r.device}</td>${keys.map((k) => `<td>${k === "timestamp" ? fmtT(Date.parse(r[k])) : (r[k] ?? "–")}</td>`).join("")}</tr>`).join("") + `</table>`;
+}
+
+
+const EVENT = {
+  START:     ["Początek", "--critical", "✖"],
+  TRWA:      ["Trwa", "--critical", "●"],
+  KONIEC:    ["Koniec", "--good", "✔"],
+  OFFLINE:   ["Utrata łączności", "--warning", "⚠"],
+  ODRZUCONO: ["Odrzucono", "--warning", "⚠"],
+};
+async function renderIncidents() {
+  let rows = [];
+  try { rows = await (await fetch("/api/incidents", { cache: "no-store" })).json(); } catch { return; }
+  const el = document.getElementById("incidents");
+  const starts = rows.filter((r) => r.zdarzenie === "START").length;
+  document.getElementById("inc-count").textContent = rows.length
+    ? `ostatnie ${rows.length} wpisów · zapis w folderze incydenty/` : "";
+  if (!rows.length) { el.innerHTML = `<div class="card"><span class="sub">✔ Brak incydentów</span></div>`; return; }
+  el.innerHTML = `<table><tr><th>Czas</th><th>Urządzenie</th><th>Zdarzenie</th><th>Czas trwania</th><th>Rodzaj</th><th>Tryb</th><th>Anomalia AI</th></tr>` +
+    rows.slice(0, 20).map((r) => {
+      const [txt, col, icon] = EVENT[r.zdarzenie] || [r.zdarzenie, "--muted", "•"];
+      return `<tr><td>${fmtT(Date.parse(r.czas_odbioru))}</td><td>${DEV[r.device_id]?.short ?? r.device_id}</td>
+        <td><span class="badge" style="color:var(${col})">${icon} ${txt}</span></td>
+        <td>${typeof r.czas_trwania_s === "number" ? fmt(r.czas_trwania_s, 1) + " s" : "–"}</td><td>${r.rodzaj ?? ""}</td>
+        <td>${r.operation_mode || "–"}</td><td>${typeof r.ai_anomaly_score === "number" ? fmt(r.ai_anomaly_score, 3) : "–"}</td></tr>`;
+    }).join("") + `</table>`;
+}
+
+async function renderSummary() {
+  let rows = [];
+  try { rows = await (await fetch("/api/summary", { cache: "no-store" })).json(); } catch { return; }
+  const el = document.getElementById("summary");
+  if (!rows.length) { el.innerHTML = `<div class="card"><span class="sub">Brak zakończonych incydentów</span></div>`; return; }
+  el.innerHTML = `<table><tr><th>Urządzenie</th><th>Początek</th><th>Koniec</th><th>Czas trwania</th><th>Rodzaj</th>
+    <th>Maks. anomalia AI</th><th>Próbki przed / w trakcie / po</th><th>Plik szczegółów</th></tr>` +
+    rows.slice(0, 10).map((r) => `<tr><td>${DEV[r.device_id]?.short ?? r.device_id}</td>
+      <td>${fmtT(Date.parse(r.poczatek))}</td><td>${fmtT(Date.parse(r.koniec))}</td>
+      <td><b>${fmt(r.czas_trwania_s, 1)} s</b></td><td>${r.rodzaj}</td>
+      <td>${typeof r.max_anomaly_score === "number" ? fmt(r.max_anomaly_score, 3) : "–"}</td>
+      <td>${r.probek_przed} / ${r.probek_w_trakcie} / ${r.probek_po}</td><td><code>${r.plik_szczegolow}</code></td></tr>`).join("") + `</table>`;
+}
+
+
+const charts = [];
+for (const [k, t, u, d] of WELL_CHARTS) charts.push(makeChart(document.getElementById("wells"), k, t, u, d, ["well_rtu_01", "well_rtu_02"]));
+for (const [k, t, u, d] of TANK_CHARTS) charts.push(makeChart(document.getElementById("tank"), k, t, u, d, ["tank_main_01"]));
+charts.push(makeChart(document.getElementById("ai"), "ai_anomaly_score", "Wskaźnik anomalii Edge AI", "0–1", 3, Object.keys(DEV)));
+
+function renderAll() { renderTiles(last); charts.forEach((c) => draw(c, last)); renderTable(last); }
+
+async function tick() {
+  try {
+    const res = await fetch(`/api/data?n=${N}`, { cache: "no-store" });
+    last = await res.json();
+    renderAll();
+    renderIncidents();
+    renderSummary();
+    document.getElementById("conn-dot").style.background = "var(--good)";
+    document.getElementById("conn-text").textContent = `na żywo · odświeżono ${new Date().toLocaleTimeString("pl-PL")}`;
+  } catch {
+    document.getElementById("conn-dot").style.background = "var(--critical)";
+    document.getElementById("conn-text").textContent = "brak połączenia z dashboardem";
+  }
+}
+document.querySelectorAll(".controls button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".controls button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+  b.setAttribute("aria-pressed", "true"); N = +b.dataset.n; tick();
+}));
+window.addEventListener("resize", renderAll);
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

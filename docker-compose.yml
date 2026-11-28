@@ -1,0 +1,89 @@
+name: mosquitto
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1883:1883"
+      - "127.0.0.1:8883:8883"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./config:/mosquitto/config
+      - ./certs:/mosquitto/certs:ro
+      - ./data:/mosquitto/data
+      - ./log:/mosquitto/log
+
+  wireshark:
+    image: lscr.io/linuxserver/wireshark:latest
+    container_name: wireshark
+    network_mode: "service:mosquitto"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Warsaw
+    volumes:
+      - ./wireshark:/config
+    depends_on:
+      - mosquitto
+
+  # --- NOWE: most API generatora -> MQTT ---
+  api-bridge:
+    build: ./bridge
+    container_name: api-bridge
+    restart: unless-stopped
+    environment:
+      - API_URL=${API_URL}
+      - POLL_INTERVAL=${POLL_INTERVAL:-5}
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=8883
+    volumes:
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./bridge/devices.json:/run/secrets/devices.json:ro
+    depends_on:
+      - mosquitto
+
+  # --- NOWE: odbiornik SCADA czytający telemetrię JSON ---
+  scada-consumer:
+    build: ./bridge
+    container_name: scada-consumer
+    restart: unless-stopped
+    command: ["python", "-u", "scada_consumer.py"]
+    environment:
+      - MQTT_HOST=mosquitto
+      - MQTT_PORT=8883
+      - MQTT_USER=scada_panel
+      - MQTT_PASSWORD=${SCADA_PASSWORD}
+      - CSV_DIR=/data
+      - INCIDENT_DIR=/incidents
+      - INCIDENT_CONTEXT_S=5
+    volumes:
+      - ./certs/ca.crt:/certs/ca.crt:ro
+      - ./scada-data:/data
+      - ./incydenty:/incidents
+    depends_on:
+      - mosquitto
+
+  # --- NOWE: dashboard czasu rzeczywistego na podstawie plików CSV ---
+  dashboard:
+    build: ./bridge
+    container_name: dashboard
+    restart: unless-stopped
+    command: ["python", "-u", "dashboard.py"]
+    environment:
+      - CSV_DIR=/data
+      - DASHBOARD_PORT=8080
+      - INCIDENT_DIR=/incidents
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./scada-data:/data:ro
+      - ./incydenty:/incidents:ro
+    depends_on:
+      - scada-consumer
