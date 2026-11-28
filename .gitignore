@@ -1,5 +1,0 @@
-certs/
-ca-private/
-config/passwd
-wireshark/ssl/cert.key
-wireshark/ssl/cert.pem
