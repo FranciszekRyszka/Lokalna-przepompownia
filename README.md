@@ -68,6 +68,11 @@ unzip Aqua-Zdroj_oprogramowanie.zip
 cp -r Aqua-Zdroj ~/mosquitto
 cd ~/mosquitto
 ```
+Utwórz foldery na certyfikaty, dane, logi i incydenty (w repozytorium ich nie ma, bo są puste):
+
+```bash
+mkdir -p certs ca-private data log scada-data incydenty wireshark
+```
 
 ### 2. Certyfikaty TLS
 
