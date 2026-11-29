@@ -68,6 +68,11 @@ unzip Aqua-Zdroj_oprogramowanie.zip
 cp -r Aqua-Zdroj ~/mosquitto
 cd ~/mosquitto
 ```
+Utwórz foldery na certyfikaty, dane, logi i incydenty:
+
+```bash
+mkdir -p certs ca-private data log scada-data incydenty wireshark
+```
 
 ### 2. Certyfikaty TLS
 
@@ -116,7 +121,7 @@ nano bridge/devices.json
 Wpisz hasła kont `well_rtu_01`, `well_rtu_02`, `tank_main_01` z kroku 3 (cudzysłowy zostaw).
 
 ```bash
-cp .env.example .env
+cp env.example .env
 nano .env
 ```
 
