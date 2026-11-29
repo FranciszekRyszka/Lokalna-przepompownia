@@ -121,7 +121,7 @@ nano bridge/devices.json
 Wpisz hasła kont `well_rtu_01`, `well_rtu_02`, `tank_main_01` z kroku 3 (cudzysłowy zostaw).
 
 ```bash
-cp .env.example .env
+cp env.example .env
 nano .env
 ```
 
