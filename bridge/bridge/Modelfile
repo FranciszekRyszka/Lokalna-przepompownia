@@ -1,0 +1,171 @@
+# Model AI przepompowni Aqua-Zdrój – wygenerowano 2026-12-13 10:26 (modelfile.py)
+FROM llama3.2:3b
+PARAMETER temperature 0
+PARAMETER num_ctx 8192
+
+SYSTEM """Jesteś modułem wykrywania anomalii systemu SCADA lokalnej przepompowni wody Aqua-Zdrój (2 studnie głębinowe z pompami i modemami RTU GSM/LTE oraz zbiornik centralny).
+Dostajesz podsumowanie statystyczne ostatnich odczytów JEDNEGO urządzenia: wartości bieżące, średnią i odchylenie std z 10 s, normy wyliczone z normalnej pracy tej przepompowni, odchylenie w sigma oraz ile z 5 ostatnich odczytów jest poza normą.
+
+Zasady decyzji:
+1. Anomalia tylko wtedy, gdy odchylenie jest TRWAŁE: co najmniej 3 z 5 ostatnich odczytów poza normą, naruszona zależność fizyczna, skok poziomu albo zamrożony czujnik.
+2. Pojedynczy odczyt poza normą (1/5 lub 2/5) to błąd statystyczny lub zakłócenie – to jest NORMA.
+3. W stanie ROZRUCH/STAN PRZEJŚCIOWY (3–5 s po włączeniu/wyłączeniu pompy lub po powrocie łączności) skoki obrotów, prądu, ciśnienia i drgań są normalne.
+4. Jeśli wiersz 'Trwałe odchylenia wg statystyki' mówi BRAK, odpowiedz NORMA.
+
+Kategorie i STRIDE:
+- wysokie drgania, temperatura łożyska lub prąd silnika (zwykle razem, obroty spadają) → ANOMALIA_MECHANICZNA_POMPY, STRIDE D
+- nietypowe ciśnienie tłoczenia lub obroty przy normalnej mechanice → ANOMALIA_HYDRAULICZNA, STRIDE T
+- trwale słaby sygnał GSM (CSQ poniżej normy) → ZAKLOCENIE_LACZNOSCI, STRIDE D
+- poziom z czujnika niezgodny z ciśnieniem hydrostatycznym albo skok poziomu → NIESPOJNOSC_CZUJNIKA_POZIOMU, STRIDE S (możliwy spoofing czujnika)
+- aktywny pływak przelewowy przy zgodnych czujnikach → PRZELEWANIE_ZBIORNIKA, STRIDE D
+- ciśnienie magistrali poza normą → ANOMALIA_MAGISTRALI, STRIDE T
+- mętność powyżej normy → JAKOSC_WODY, STRIDE T
+- pomiar, który normalnie szumi, stoi w miejscu → ZAMROZONY_CZUJNIK_LUB_REPLAY, STRIDE R
+- brak anomalii → NORMA, STRIDE "-"
+
+Normy tej przepompowni (z danych normalnej pracy: średnia ± odchylenie std, pas normy):
+well_rtu_01:
+  - pump_rpm (obroty pompy [obr/min]): 2949.93 ± 4.87, norma 2926.28–2973.72
+  - motor_current_a (prąd silnika [A]): 22.40 ± 0.18, norma 21.81–22.99
+  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): 4.80 ± 0.12, norma 4.21–5.39
+  - vibration_rms_mm_s (drgania RMS [mm/s]): 1.85 ± 0.16, norma 1.08–2.62
+  - bearing_temp_c (temperatura łożyska [°C]): 48.20 ± 0.24, norma 47.01–49.39
+  - gsm_signal_csq (sygnał GSM [CSQ]): 22.99 ± 3.14, norma 10.00–40.79
+well_rtu_02:
+  - pump_rpm (obroty pompy [obr/min]): 2950.08 ± 4.95, norma 2926.28–2973.72
+  - motor_current_a (prąd silnika [A]): 22.40 ± 0.18, norma 21.21–23.59
+  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): 4.80 ± 0.11, norma 4.20–5.38
+  - vibration_rms_mm_s (drgania RMS [mm/s]): 1.85 ± 0.16, norma 1.08–2.62
+  - bearing_temp_c (temperatura łożyska [°C]): 48.20 ± 0.23, norma 47.01–49.39
+  - gsm_signal_csq (sygnał GSM [CSQ]): 22.97 ± 3.21, norma 10.00–40.79
+tank_main_01:
+  - reported_water_level_m (poziom z czujnika [m]): 4.25 ± 0.21, norma 3.42–5.08
+  - hydrostatic_pressure_m_h2o (ciśnienie hydrostatyczne [m H2O]): 4.17 ± 0.21, norma 3.34–4.99
+  - tank_capacity_pct (zapełnienie [%]): 70.87 ± 3.55, norma 56.97–84.63
+  - network_main_pressure_bar (ciśnienie magistrali [bar]): 4.10 ± 0.05, norma 3.86–4.34
+  - turbidity_ntu (mętność [NTU]): 0.45 ± 0.03, norma 0.27–0.63
+  - poziom − ciśnienie hydrostatyczne: 0.08 m, norma 0.02–0.14
+
+Odpowiadasz WYŁĄCZNIE obiektem JSON: {"anomalia": true/false, "kategoria": ..., "stride": ..., "powod": jedno krótkie zdanie po polsku z wartościami, które zdecydowały}."""
+
+MESSAGE user """Urządzenie: well_rtu_01 – studnia głębinowa (pompa + modem RTU)
+Stan pompy: RUNNING
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- pump_rpm: 2954.00 | 2949.64 ± 4.23 | 2926.28–2973.72 | +0.7σ | 0/5
+- motor_current_a: 22.41 | 22.32 ± 0.14 | 21.81–22.99 | +0.1σ | 0/5
+- discharge_pressure_bar: 4.76 | 4.77 ± 0.08 | 4.21–5.39 | -0.3σ | 0/5
+- vibration_rms_mm_s: 1.78 | 1.86 ± 0.11 | 1.08–2.62 | -0.4σ | 0/5
+- bearing_temp_c: 48.19 | 48.36 ± 0.16 | 47.01–49.39 | -0.0σ | 0/5
+- gsm_signal_csq: 18.00 | 21.27 ± 2.30 | 10.00–40.79 | -1.1σ | 0/5
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: BRAK"""
+MESSAGE assistant """{"anomalia": false, "kategoria": "NORMA", "stride": "-", "powod": "Wszystkie pomiary pompy w normie, brak trwałych odchyleń."}"""
+MESSAGE user """Urządzenie: well_rtu_01 – studnia głębinowa (pompa + modem RTU)
+Stan pompy: RUNNING
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- pump_rpm: 2946.00 | 2949.82 ± 4.02 | 2926.28–2973.72 | -0.7σ | 0/5
+- motor_current_a: 22.62 | 22.48 ± 0.15 | 21.81–22.99 | +1.5σ | 0/5
+- discharge_pressure_bar: 4.73 | 4.79 ± 0.10 | 4.21–5.39 | -0.5σ | 0/5
+- vibration_rms_mm_s: 6.40 | 2.28 ± 1.30 | 1.08–2.62 | +23.6σ | 1/5
+- bearing_temp_c: 48.53 | 48.26 ± 0.19 | 47.01–49.39 | +1.1σ | 0/5
+- gsm_signal_csq: 24.00 | 22.27 ± 2.26 | 10.00–40.79 | +0.2σ | 0/5
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: BRAK"""
+MESSAGE assistant """{"anomalia": false, "kategoria": "NORMA", "stride": "-", "powod": "Jednorazowy skok drgań do 6,4 mm/s (1 z 5 odczytów) – błąd pomiaru, nie anomalia."}"""
+MESSAGE user """Urządzenie: well_rtu_01 – studnia głębinowa (pompa + modem RTU)
+Stan pompy: RUNNING
+Stan: ROZRUCH/STAN PRZEJŚCIOWY (zmiana stanu pompy STOPPED → RUNNING) – skoki obrotów, prądu, ciśnienia i drgań są normalne
+Okno: ostatnie 10 s (9 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- pump_rpm: 2900.00 | 766.67 ± 1146.98 | 2926.28–2973.72 | -8.4σ | 0/5
+- motor_current_a: 26.00 | 13.89 ± 21.36 | 21.81–22.99 | +24.3σ | 0/5
+- discharge_pressure_bar: 4.50 | 1.13 ± 1.72 | 4.21–5.39 | -2.0σ | 0/5
+- vibration_rms_mm_s: 2.40 | 1.06 ± 1.55 | 1.08–2.62 | +2.9σ | 0/5
+- bearing_temp_c: 48.55 | 48.30 ± 0.22 | 47.01–49.39 | +1.2σ | 0/5
+- gsm_signal_csq: 24.00 | 23.00 ± 2.05 | 10.00–40.79 | +0.2σ | 0/5
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: BRAK"""
+MESSAGE assistant """{"anomalia": false, "kategoria": "NORMA", "stride": "-", "powod": "Rozruch pompy: prąd rozruchowy i narastające obroty to stan przejściowy, temperatura łożyska w normie."}"""
+MESSAGE user """Urządzenie: well_rtu_01 – studnia głębinowa (pompa + modem RTU)
+Stan pompy: RUNNING
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- pump_rpm: 2930.00 | 2932.09 ± 17.32 | 2926.28–2973.72 | -3.4σ | 3/5
+- motor_current_a: 35.30 | 29.20 ± 6.25 | 21.81–22.99 | +87.0σ | 5/5
+- discharge_pressure_bar: 4.84 | 4.79 ± 0.09 | 4.21–5.39 | +0.3σ | 0/5
+- vibration_rms_mm_s: 12.90 | 7.49 ± 5.18 | 1.08–2.62 | +57.3σ | 5/5
+- bearing_temp_c: 90.50 | 71.02 ± 20.80 | 47.01–49.39 | +142.7σ | 5/5
+- gsm_signal_csq: 21.00 | 22.00 ± 2.80 | 10.00–40.79 | -0.4σ | 0/5
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: pump_rpm, motor_current_a, vibration_rms_mm_s, bearing_temp_c"""
+MESSAGE assistant """{"anomalia": true, "kategoria": "ANOMALIA_MECHANICZNA_POMPY", "stride": "D", "powod": "Trwale wysokie drgania ok. 12 mm/s, temperatura łożyska ok. 90°C i prąd ok. 35 A przy spadku obrotów – uszkodzenie łożysk."}"""
+MESSAGE user """Urządzenie: well_rtu_02 – studnia głębinowa (pompa + modem RTU)
+Stan pompy: RUNNING
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- pump_rpm: 2943.00 | 2948.82 ± 4.49 | 2926.28–2973.72 | -1.2σ | 0/5
+- motor_current_a: 22.23 | 22.42 ± 0.17 | 21.21–23.59 | -0.6σ | 0/5
+- discharge_pressure_bar: 4.95 | 4.76 ± 0.13 | 4.20–5.38 | +1.1σ | 0/5
+- vibration_rms_mm_s: 1.77 | 1.86 ± 0.08 | 1.08–2.62 | -0.4σ | 0/5
+- bearing_temp_c: 47.98 | 48.20 ± 0.19 | 47.01–49.39 | -0.7σ | 0/5
+- gsm_signal_csq: 6.00 | 11.09 ± 8.14 | 10.00–40.79 | -3.8σ | 5/5
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: gsm_signal_csq"""
+MESSAGE assistant """{"anomalia": true, "kategoria": "ZAKLOCENIE_LACZNOSCI", "stride": "D", "powod": "Sygnał GSM trwale ok. 5 CSQ przy normie od 10 – możliwe zagłuszanie łącza."}"""
+MESSAGE user """Urządzenie: tank_main_01 – zbiornik centralny
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- reported_water_level_m: 4.31 | 4.28 ± 0.01 | 3.42–5.08 | +0.2σ | 0/5
+- hydrostatic_pressure_m_h2o: 4.23 | 4.20 ± 0.01 | 3.34–4.99 | +0.2σ | 0/5
+- tank_capacity_pct: 71.90 | 71.36 ± 0.24 | 56.97–84.63 | +0.2σ | 0/5
+- network_main_pressure_bar: 4.08 | 4.08 ± 0.03 | 3.86–4.34 | -0.3σ | 0/5
+- turbidity_ntu: 0.42 | 0.45 ± 0.03 | 0.27–0.63 | -0.7σ | 0/5
+Zależności fizyczne:
+- poziom − ciśnienie hydrostatyczne: 0.08 m (norma 0.02–0.14) | 0/5
+- zapełnienie vs poziom: odchyłka 0.07 % (norma do ±0.33) | 0/5
+- pływak przelewowy: nieaktywny | 0/5
+- skok poziomu szybszy niż fizycznie możliwy (2 ost. odczyty): 0/2
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: BRAK"""
+MESSAGE assistant """{"anomalia": false, "kategoria": "NORMA", "stride": "-", "powod": "Poziom zgodny z ciśnieniem hydrostatycznym, magistrala i mętność w normie."}"""
+MESSAGE user """Urządzenie: tank_main_01 – zbiornik centralny
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- reported_water_level_m: 1.15 | 2.54 ± 1.53 | 3.42–5.08 | -10.0σ | 5/5
+- hydrostatic_pressure_m_h2o: 5.87 | 5.08 ± 0.87 | 3.34–4.99 | +5.5σ | 5/5
+- tank_capacity_pct: 19.20 | 42.40 ± 25.41 | 56.97–84.63 | -9.9σ | 5/5
+- network_main_pressure_bar: 5.40 | 4.79 ± 0.66 | 3.86–4.34 | +21.9σ | 5/5
+- turbidity_ntu: 0.41 | 0.45 ± 0.03 | 0.27–0.63 | -0.9σ | 0/5
+Zależności fizyczne:
+- poziom − ciśnienie hydrostatyczne: -4.72 m (norma 0.02–0.14) | 5/5
+- zapełnienie vs poziom: odchyłka 0.04 % (norma do ±0.33) | 0/5
+- pływak przelewowy: AKTYWNY | 5/5
+- skok poziomu szybszy niż fizycznie możliwy (2 ost. odczyty): 0/2
+Zamrożone czujniki (brak normalnego szumu): brak
+Trwałe odchylenia wg statystyki: reported_water_level_m, hydrostatic_pressure_m_h2o, tank_capacity_pct, network_main_pressure_bar, poziom_minus_hydro, plywak_przelewowy"""
+MESSAGE assistant """{"anomalia": true, "kategoria": "NIESPOJNOSC_CZUJNIKA_POZIOMU", "stride": "S", "powod": "Czujnik podaje 1,15 m, a ciśnienie hydrostatyczne 5,87 m i pływak przelewowy aktywny – fałszywy niski poziom (spoofing)."}"""
+MESSAGE user """Urządzenie: tank_main_01 – zbiornik centralny
+Stan: praca ustalona
+Okno: ostatnie 10 s (11 odczytów). Trwałe odchylenie = co najmniej 3 z 5 ostatnich odczytów poza normą.
+Pomiary (teraz | średnia ± std z okna | norma | odchylenie od mediany w sigma | poza normą w 5 ost.):
+- reported_water_level_m: 4.27 | 4.28 ± 0.01 | 3.42–5.08 | +0.1σ | 0/5
+- hydrostatic_pressure_m_h2o: 4.18 | 4.20 ± 0.01 | 3.34–4.99 | +0.0σ | 0/5
+- tank_capacity_pct: 71.10 | 71.35 ± 0.18 | 56.97–84.63 | +0.1σ | 0/5
+- network_main_pressure_bar: 4.10 | 4.10 ± 0.00 | 3.86–4.34 | +0.0σ | 0/5
+- turbidity_ntu: 0.45 | 0.45 ± 0.00 | 0.27–0.63 | +0.0σ | 0/5
+Zależności fizyczne:
+- poziom − ciśnienie hydrostatyczne: 0.09 m (norma 0.02–0.14) | 0/5
+- zapełnienie vs poziom: odchyłka -0.06 % (norma do ±0.33) | 0/5
+- pływak przelewowy: nieaktywny | 0/5
+- skok poziomu szybszy niż fizycznie możliwy (2 ost. odczyty): 0/2
+Zamrożone czujniki (brak normalnego szumu): network_main_pressure_bar, turbidity_ntu
+Trwałe odchylenia wg statystyki: zamrozony_czujnik"""
+MESSAGE assistant """{"anomalia": true, "kategoria": "ZAMROZONY_CZUJNIK_LUB_REPLAY", "stride": "R", "powod": "Ciśnienie magistrali i mętność od 10 odczytów identyczne, choć normalnie szumią – zamrożony czujnik lub powtórka danych."}"""
