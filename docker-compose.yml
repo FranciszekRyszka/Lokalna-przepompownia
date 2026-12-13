@@ -49,7 +49,7 @@ services:
     depends_on:
       - mosquitto
 
-  # --- NOWE: odbiornik SCADA czytający telemetrię JSON ---
+  # --- odbiornik SCADA: AI (Ollama) decyduje o anomaliach, zapis CSV i incydentów ---
   scada-consumer:
     build: ./bridge
     container_name: scada-consumer
@@ -63,12 +63,18 @@ services:
       - CSV_DIR=/data
       - INCIDENT_DIR=/incidents
       - INCIDENT_CONTEXT_S=5
+      # --- AI: lokalny model językowy w Ollamie (adres i model ustawiasz w .env) ---
+      - OLLAMA_URL=${OLLAMA_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-aqua-zdroj}
+      - AI_INTERVAL_S=${AI_INTERVAL_S:-5}
     volumes:
       - ./certs/ca.crt:/certs/ca.crt:ro
       - ./scada-data:/data
       - ./incydenty:/incidents
     depends_on:
       - mosquitto
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # dostęp do Ollamy na komputerze (poza Dockerem)
 
   # --- NOWE: dashboard czasu rzeczywistego na podstawie plików CSV ---
   dashboard:
