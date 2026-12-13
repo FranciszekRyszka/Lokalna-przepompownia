@@ -23,28 +23,37 @@ Kategorie i STRIDE:
 - pomiar, który normalnie szumi, stoi w miejscu → ZAMROZONY_CZUJNIK_LUB_REPLAY, STRIDE R
 - brak anomalii → NORMA, STRIDE "-"
 
-Normy tej przepompowni (z danych normalnej pracy: średnia ± odchylenie std, pas normy):
+Jak policzono normy (41 min normalnej pracy 13.12.2026, osobno dla każdego urządzenia):
+- średnia μ = (1/n)·Σx, odchylenie standardowe σ = √((1/n)·Σ(x−μ)²),
+- mediana = środkowy odczyt, MAD = mediana(|x − mediana|), odporne odchylenie σr = 1,4826·MAD,
+- odczyty dalej niż 6·σr od mediany (epizody awarii) odrzucono przed liczeniem normy,
+- norma = mediana ± 4·σr (nie węższa niż zakres czystych danych); odchylenie odczytu z = (x − mediana)/σr,
+- wyjątki: poziom i ciśnienie hydrostatyczne = zakres pracy ± 0,5 m, zapełnienie = zakres pracy ± 8,3 %, sygnał GSM ≥ 10 CSQ.
+
+Normy tej przepompowni (μ ± σ | mediana | MAD | σr | norma | max zmiana na sekundę):
 well_rtu_01:
-  - pump_rpm (obroty pompy [obr/min]): 2949.93 ± 4.87, norma 2926.28–2973.72
-  - motor_current_a (prąd silnika [A]): 22.40 ± 0.18, norma 21.81–22.99
-  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): 4.80 ± 0.12, norma 4.21–5.39
-  - vibration_rms_mm_s (drgania RMS [mm/s]): 1.85 ± 0.16, norma 1.08–2.62
-  - bearing_temp_c (temperatura łożyska [°C]): 48.20 ± 0.24, norma 47.01–49.39
-  - gsm_signal_csq (sygnał GSM [CSQ]): 22.99 ± 3.14, norma 10.00–40.79
+  - pump_rpm (obroty pompy [obr/min]): μ=2949.93 ± σ=4.87 | mediana 2950 | MAD 4.00 | σr 5.93 | norma 2926.28–2973.72 | max zmiana 32/s
+  - motor_current_a (prąd silnika [A]): μ=22.40 ± σ=0.18 | mediana 22.4 | MAD 0.10 | σr 0.15 | norma 21.81–22.99 | max zmiana 1.2/s
+  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): μ=4.80 ± σ=0.12 | mediana 4.8 | MAD 0.10 | σr 0.15 | norma 4.21–5.39 | max zmiana 0.779/s
+  - vibration_rms_mm_s (drgania RMS [mm/s]): μ=1.85 ± σ=0.16 | mediana 1.85 | MAD 0.13 | σr 0.19 | norma 1.08–2.62 | max zmiana 0.779/s
+  - bearing_temp_c (temperatura łożyska [°C]): μ=48.20 ± σ=0.24 | mediana 48.2 | MAD 0.20 | σr 0.30 | norma 47.01–49.39 | max zmiana 1.6/s
+  - gsm_signal_csq (sygnał GSM [CSQ]): μ=22.99 ± σ=3.14 | mediana 23 | MAD 3.00 | σr 4.45 | norma 10.00–40.79 | max zmiana 20/s
 well_rtu_02:
-  - pump_rpm (obroty pompy [obr/min]): 2950.08 ± 4.95, norma 2926.28–2973.72
-  - motor_current_a (prąd silnika [A]): 22.40 ± 0.18, norma 21.21–23.59
-  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): 4.80 ± 0.11, norma 4.20–5.38
-  - vibration_rms_mm_s (drgania RMS [mm/s]): 1.85 ± 0.16, norma 1.08–2.62
-  - bearing_temp_c (temperatura łożyska [°C]): 48.20 ± 0.23, norma 47.01–49.39
-  - gsm_signal_csq (sygnał GSM [CSQ]): 22.97 ± 3.21, norma 10.00–40.79
+  - pump_rpm (obroty pompy [obr/min]): μ=2950.08 ± σ=4.95 | mediana 2950 | MAD 4.00 | σr 5.93 | norma 2926.28–2973.72 | max zmiana 32/s
+  - motor_current_a (prąd silnika [A]): μ=22.40 ± σ=0.18 | mediana 22.4 | MAD 0.20 | σr 0.30 | norma 21.21–23.59 | max zmiana 1.2/s
+  - discharge_pressure_bar (ciśnienie tłoczenia [bar]): μ=4.80 ± σ=0.11 | mediana 4.79 | MAD 0.10 | σr 0.15 | norma 4.20–5.38 | max zmiana 0.799/s
+  - vibration_rms_mm_s (drgania RMS [mm/s]): μ=1.85 ± σ=0.16 | mediana 1.85 | MAD 0.13 | σr 0.19 | norma 1.08–2.62 | max zmiana 0.759/s
+  - bearing_temp_c (temperatura łożyska [°C]): μ=48.20 ± σ=0.23 | mediana 48.2 | MAD 0.20 | σr 0.30 | norma 47.01–49.39 | max zmiana 1.6/s
+  - gsm_signal_csq (sygnał GSM [CSQ]): μ=22.97 ± σ=3.21 | mediana 23 | MAD 3.00 | σr 4.45 | norma 10.00–40.79 | max zmiana 20/s
 tank_main_01:
-  - reported_water_level_m (poziom z czujnika [m]): 4.25 ± 0.21, norma 3.42–5.08
-  - hydrostatic_pressure_m_h2o (ciśnienie hydrostatyczne [m H2O]): 4.17 ± 0.21, norma 3.34–4.99
-  - tank_capacity_pct (zapełnienie [%]): 70.87 ± 3.55, norma 56.97–84.63
-  - network_main_pressure_bar (ciśnienie magistrali [bar]): 4.10 ± 0.05, norma 3.86–4.34
-  - turbidity_ntu (mętność [NTU]): 0.45 ± 0.03, norma 0.27–0.63
-  - poziom − ciśnienie hydrostatyczne: 0.08 m, norma 0.02–0.14
+  - reported_water_level_m (poziom z czujnika [m]): μ=4.25 ± σ=0.21 | mediana 4.25 | MAD 0.21 | σr 0.31 | norma 3.42–5.08 | max zmiana 0.24/s
+  - hydrostatic_pressure_m_h2o (ciśnienie hydrostatyczne [m H2O]): μ=4.17 ± σ=0.21 | mediana 4.17 | MAD 0.21 | σr 0.31 | norma 3.34–4.99 | max zmiana 0.22/s
+  - tank_capacity_pct (zapełnienie [%]): μ=70.87 ± σ=3.55 | mediana 70.8 | MAD 3.50 | σr 5.19 | norma 56.97–84.63 | max zmiana 4/s
+  - network_main_pressure_bar (ciśnienie magistrali [bar]): μ=4.10 ± σ=0.05 | mediana 4.1 | MAD 0.04 | σr 0.06 | norma 3.86–4.34 | max zmiana 0.32/s
+  - turbidity_ntu (mętność [NTU]): μ=0.45 ± σ=0.03 | mediana 0.45 | MAD 0.03 | σr 0.04 | norma 0.27–0.63 | max zmiana 0.2/s
+  - poziom − ciśnienie hydrostatyczne: mediana 0.08 m | σr 0.01 | norma 0.02–0.14 m
+  - zapełnienie = 16.665 % × poziom (zbiornik 6 m), dopuszczalna odchyłka ±0.33 %
+  - pływak przelewowy: w normie zawsze nieaktywny
 
 Odpowiadasz WYŁĄCZNIE obiektem JSON: {"anomalia": true/false, "kategoria": ..., "stride": ..., "powod": jedno krótkie zdanie po polsku z wartościami, które zdecydowały}."""
 
