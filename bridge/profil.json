@@ -1,0 +1,265 @@
+{
+  "utworzono": "2026-12-13T10:21:27",
+  "zrodlo": "normalna praca z plików SCADA",
+  "K_sigma": 4.0,
+  "urzadzenia": {
+    "well_rtu_01": {
+      "typ": "well",
+      "probek": 2418,
+      "probek_czystych": 2364,
+      "odrzucone_jako_odstajace": 54,
+      "pomiary": {
+        "pump_rpm": {
+          "srednia": 2949.9285,
+          "odchylenie_std": 4.8652,
+          "mediana": 2950.0,
+          "sigma_r": 5.9304,
+          "krok": 1.0,
+          "min": 2942.0,
+          "max": 2958.0,
+          "norma_od": 2926.278,
+          "norma_do": 2973.722,
+          "max_zmiana_na_s": 31.982,
+          "szum": true
+        },
+        "motor_current_a": {
+          "srednia": 22.4016,
+          "odchylenie_std": 0.176,
+          "mediana": 22.4,
+          "sigma_r": 0.1483,
+          "krok": 0.1,
+          "min": 22.1,
+          "max": 22.7,
+          "norma_od": 21.807,
+          "norma_do": 22.993,
+          "max_zmiana_na_s": 1.2,
+          "szum": true
+        },
+        "discharge_pressure_bar": {
+          "srednia": 4.7998,
+          "odchylenie_std": 0.1175,
+          "mediana": 4.8,
+          "sigma_r": 0.1483,
+          "krok": 0.01,
+          "min": 4.6,
+          "max": 5.0,
+          "norma_od": 4.207,
+          "norma_do": 5.393,
+          "max_zmiana_na_s": 0.779,
+          "szum": true
+        },
+        "vibration_rms_mm_s": {
+          "srednia": 1.8491,
+          "odchylenie_std": 0.1643,
+          "mediana": 1.85,
+          "sigma_r": 0.1927,
+          "krok": 0.01,
+          "min": 1.5,
+          "max": 2.2,
+          "norma_od": 1.079,
+          "norma_do": 2.621,
+          "max_zmiana_na_s": 0.779,
+          "szum": false
+        },
+        "bearing_temp_c": {
+          "srednia": 48.2033,
+          "odchylenie_std": 0.2351,
+          "mediana": 48.2,
+          "sigma_r": 0.2965,
+          "krok": 0.1,
+          "min": 47.8,
+          "max": 48.6,
+          "norma_od": 47.014,
+          "norma_do": 49.386,
+          "max_zmiana_na_s": 1.599,
+          "szum": true
+        },
+        "gsm_signal_csq": {
+          "srednia": 22.9932,
+          "odchylenie_std": 3.1385,
+          "mediana": 23.0,
+          "sigma_r": 4.4478,
+          "krok": 1.0,
+          "min": 18.0,
+          "max": 28.0,
+          "norma_od": 10.0,
+          "norma_do": 40.791,
+          "max_zmiana_na_s": 19.988,
+          "szum": true
+        }
+      }
+    },
+    "well_rtu_02": {
+      "typ": "well",
+      "probek": 2312,
+      "probek_czystych": 2299,
+      "odrzucone_jako_odstajace": 13,
+      "pomiary": {
+        "pump_rpm": {
+          "srednia": 2950.08,
+          "odchylenie_std": 4.9458,
+          "mediana": 2950.0,
+          "sigma_r": 5.9304,
+          "krok": 1.0,
+          "min": 2942.0,
+          "max": 2958.0,
+          "norma_od": 2926.278,
+          "norma_do": 2973.722,
+          "max_zmiana_na_s": 31.982,
+          "szum": true
+        },
+        "motor_current_a": {
+          "srednia": 22.3965,
+          "odchylenie_std": 0.1788,
+          "mediana": 22.4,
+          "sigma_r": 0.2965,
+          "krok": 0.1,
+          "min": 22.1,
+          "max": 22.7,
+          "norma_od": 21.214,
+          "norma_do": 23.586,
+          "max_zmiana_na_s": 1.2,
+          "szum": true
+        },
+        "discharge_pressure_bar": {
+          "srednia": 4.7959,
+          "odchylenie_std": 0.1133,
+          "mediana": 4.79,
+          "sigma_r": 0.1483,
+          "krok": 0.01,
+          "min": 4.6,
+          "max": 5.0,
+          "norma_od": 4.197,
+          "norma_do": 5.383,
+          "max_zmiana_na_s": 0.799,
+          "szum": true
+        },
+        "vibration_rms_mm_s": {
+          "srednia": 1.8485,
+          "odchylenie_std": 0.1647,
+          "mediana": 1.85,
+          "sigma_r": 0.1927,
+          "krok": 0.01,
+          "min": 1.51,
+          "max": 2.2,
+          "norma_od": 1.079,
+          "norma_do": 2.621,
+          "max_zmiana_na_s": 0.759,
+          "szum": false
+        },
+        "bearing_temp_c": {
+          "srednia": 48.2002,
+          "odchylenie_std": 0.2349,
+          "mediana": 48.2,
+          "sigma_r": 0.2965,
+          "krok": 0.1,
+          "min": 47.8,
+          "max": 48.6,
+          "norma_od": 47.014,
+          "norma_do": 49.386,
+          "max_zmiana_na_s": 1.599,
+          "szum": true
+        },
+        "gsm_signal_csq": {
+          "srednia": 22.9713,
+          "odchylenie_std": 3.2063,
+          "mediana": 23.0,
+          "sigma_r": 4.4478,
+          "krok": 1.0,
+          "min": 18.0,
+          "max": 28.0,
+          "norma_od": 10.0,
+          "norma_do": 40.791,
+          "max_zmiana_na_s": 19.995,
+          "szum": true
+        }
+      }
+    },
+    "tank_main_01": {
+      "typ": "tank",
+      "probek": 2312,
+      "probek_czystych": 2312,
+      "odrzucone_jako_odstajace": 0,
+      "pomiary": {
+        "reported_water_level_m": {
+          "srednia": 4.2525,
+          "odchylenie_std": 0.213,
+          "mediana": 4.25,
+          "sigma_r": 0.3113,
+          "krok": 0.01,
+          "min": 3.92,
+          "max": 4.58,
+          "norma_od": 3.42,
+          "norma_do": 5.08,
+          "max_zmiana_na_s": 0.24,
+          "szum": false
+        },
+        "hydrostatic_pressure_m_h2o": {
+          "srednia": 4.1675,
+          "odchylenie_std": 0.2085,
+          "mediana": 4.17,
+          "sigma_r": 0.3113,
+          "krok": 0.01,
+          "min": 3.84,
+          "max": 4.49,
+          "norma_od": 3.34,
+          "norma_do": 4.99,
+          "max_zmiana_na_s": 0.22,
+          "szum": false
+        },
+        "tank_capacity_pct": {
+          "srednia": 70.8744,
+          "odchylenie_std": 3.5491,
+          "mediana": 70.8,
+          "sigma_r": 5.1891,
+          "krok": 0.1,
+          "min": 65.3,
+          "max": 76.3,
+          "norma_od": 56.967,
+          "norma_do": 84.633,
+          "max_zmiana_na_s": 3.998,
+          "szum": false
+        },
+        "network_main_pressure_bar": {
+          "srednia": 4.099,
+          "odchylenie_std": 0.0459,
+          "mediana": 4.1,
+          "sigma_r": 0.0593,
+          "krok": 0.01,
+          "min": 4.02,
+          "max": 4.18,
+          "norma_od": 3.863,
+          "norma_do": 4.337,
+          "max_zmiana_na_s": 0.32,
+          "szum": true
+        },
+        "turbidity_ntu": {
+          "srednia": 0.4496,
+          "odchylenie_std": 0.0294,
+          "mediana": 0.45,
+          "sigma_r": 0.0445,
+          "krok": 0.01,
+          "min": 0.4,
+          "max": 0.5,
+          "norma_od": 0.272,
+          "norma_do": 0.628,
+          "max_zmiana_na_s": 0.2,
+          "szum": true
+        }
+      },
+      "zaleznosci": {
+        "poziom_minus_hydro": {
+          "mediana": 0.08,
+          "sigma_r": 0.01,
+          "norma_od": 0.02,
+          "norma_do": 0.14
+        },
+        "zapelnienie_vs_poziom": {
+          "procent_na_metr": 16.665,
+          "wysokosc_zbiornika_m": 6.0,
+          "odchylka_max": 0.33
+        }
+      }
+    }
+  }
+}
