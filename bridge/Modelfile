@@ -1,4 +1,4 @@
-# Model AI przepompowni Aqua-Zdrój – wygenerowano 2026-12-14 23:25 (modelfile.py)
+# Model AI przepompowni Aqua-Zdrój (modelfile.py)
 FROM llama3.2:3b
 PARAMETER temperature 0
 PARAMETER num_ctx 8192
