@@ -274,7 +274,8 @@ function renderTiles(data) {
 
 function renderTable(data) {
   const keys = ["timestamp", "ai_anomalia", "pump_state", "pump_rpm", "motor_current_a", "discharge_pressure_bar", "vibration_rms_mm_s",
-    "reported_water_level_m", "tank_capacity_pct", "network_main_pressure_bar", "ai_kategoria"];
+    "reported_water_level_m", "tank_capacity_pct", "network_main_pressure_bar", "ai_kategoria",
+    "anomaly_score", "ai_score"];
   const rows = Object.keys(DEV).flatMap((d) => (data[d] || []).slice(-5).map((r) => ({ device: DEV[d].short, ...r })));
   document.getElementById("table").innerHTML = `<table><tr><th>Urządzenie</th>${keys.map((k) => `<th>${k}</th>`).join("")}</tr>` +
     rows.map((r) => `<tr><td>${r.device}</td>${keys.map((k) => `<td>${k === "timestamp" ? fmtT(Date.parse(r[k])) : (r[k] ?? "–")}</td>`).join("")}</tr>`).join("") + `</table>`;
@@ -296,13 +297,16 @@ async function renderIncidents() {
   document.getElementById("inc-count").textContent = rows.length
     ? `ostatnie ${rows.length} wpisów · zapis w folderze incydenty/` : "";
   if (!rows.length) { el.innerHTML = `<div class="card"><span class="sub">✔ Brak incydentów</span></div>`; return; }
-  el.innerHTML = `<table><tr><th>Czas</th><th>Urządzenie</th><th>Zdarzenie</th><th>Czas trwania</th><th>Rodzaj (AI)</th><th>STRIDE</th><th>Powód (AI)</th></tr>` +
+  el.innerHTML = `<table><tr><th>Czas</th><th>Urządzenie</th><th>Zdarzenie</th><th>Czas trwania</th><th>Rodzaj (AI)</th><th>STRIDE</th><th>anomaly_score</th><th>ai_score</th><th>Powód (AI)</th></tr>` +
     rows.slice(0, 20).map((r) => {
       const [txt, col, icon] = EVENT[r.zdarzenie] || [r.zdarzenie, "--muted", "•"];
       return `<tr><td>${fmtT(Date.parse(r.czas_odbioru))}</td><td>${DEV[r.device_id]?.short ?? r.device_id}</td>
         <td><span class="badge" style="color:var(${col})">${icon} ${txt}</span></td>
         <td>${typeof r.czas_trwania_s === "number" ? fmt(r.czas_trwania_s, 1) + " s" : "–"}</td><td>${r.rodzaj ?? ""}</td>
-        <td>${r.ai_stride || "–"}</td><td>${r.ai_powod || "–"}</td></tr>`;
+        <td>${r.ai_stride || "–"}</td>
+        <td>${typeof r.anomaly_score === "number" ? fmt(r.anomaly_score, 3) : "–"}</td>
+        <td>${typeof r.ai_score === "number" ? fmt(r.ai_score, 2) : "–"}</td>
+        <td>${r.ai_powod || "–"}</td></tr>`;
     }).join("") + `</table>`;
 }
 

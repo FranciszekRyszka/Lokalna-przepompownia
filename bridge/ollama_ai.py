@@ -20,6 +20,10 @@ Przebieg dla KAŻDEGO urządzenia osobno (RTU-01, RTU-02, zbiornik):
   3. Ochrona przed błędami modelu: anomalia zgłoszona przez AI bez żadnego
      trwałego odchylenia w statystyce jest odrzucana (oznaczona jako niepotwierdzona).
 
+Dwa wskaźniki w skali 0–1 (jak anomaly_score w standardowych systemach wykrywania anomalii):
+  * anomaly_score – liczony algorytmem (wzór w Stats.anomaly_score), próg 0,5 = trwałe odchylenie,
+  * ai_score      – ocena modelu AI, jak bardzo sytuacja jest anomalią.
+
 Do modelu trafiają wyłącznie liczby wyliczone z pomiarów – żadnych tekstów z API –
 więc nie da się przemycić poleceń przez dane (prompt injection).
 """
@@ -44,6 +48,10 @@ WINDOW_S = 10.0                                         # okno średniej i zmien
 PERSIST_N, PERSIST_K = 5, 3                             # anomalia trwała: ≥3 z 5 ostatnich odczytów
 GAP_S = 3.0                                             # dłuższa przerwa = utrata łączności
 STUCK_N = 10                                            # tyle identycznych odczytów „szumiącego” pomiaru = zamrożenie
+SCORE_FULL_SIGMA = 8.0                                  # odczyt 8 σr za granicą normy = pełna waga 1
+SCORE_FULL_COUNT = 3                                    # suma wag z 3 odczytów = anomaly_score 1,0
+SCORE_THRESHOLD = 0.5                                   # granica trwałego odchylenia (3 z 5 odczytów)
+SCORE_IN_NORM = 0.3                                     # odczyt w normie: część bazowa = 0,3 · p², najwyżej 0,3
 
 log = logging.getLogger()
 
@@ -71,8 +79,9 @@ SCHEMA = {
         "kategoria": {"type": "string", "enum": KATEGORIE},
         "stride": {"type": "string", "enum": STRIDE},
         "powod": {"type": "string"},
+        "ai_score": {"type": "number", "minimum": 0, "maximum": 1},
     },
-    "required": ["anomalia", "kategoria", "stride", "powod"],
+    "required": ["anomalia", "kategoria", "stride", "powod", "ai_score"],
 }
 
 
@@ -106,6 +115,20 @@ def _t(rec):
 
 def f(v, d=2):
     return "–" if v is None else f"{v:.{d}f}"
+
+
+# ====================================================================== anomaly_score
+def _beyond(x, lo, hi, unit):
+    """O ile σ (unit) odczyt leży poza normą lo–hi (0, gdy w normie)."""
+    if x is None or unit <= 0:
+        return 0.0
+    return max(lo - x, x - hi, 0.0) / unit
+
+
+def severity(d):
+    """Waga jednego odczytu poza normą: w = 0,5 + 0,5 · min(1, d / 8), gdzie d – odległość od
+    granicy normy w σr. Odczyt tuż za granicą = 0,5, odczyt 8 σr lub dalej za granicą = 1."""
+    return 0.5 + 0.5 * min(1.0, d / SCORE_FULL_SIGMA)
 
 
 # ====================================================================== statystyka
@@ -177,7 +200,9 @@ class Stats:
             return None
         t_now, v_now, pump, _ = self.hist[-1]
         win = [h for h in self.hist if t_now - h[0] <= WINDOW_S]
-        last = list(self.hist)[-PERSIST_N:]
+        # ostatnie 5 odczytów, ale tylko z ostatnich 10 s – odczyty sprzed przerwy w łączności
+        # nie mogą potwierdzać odchylenia po jej powrocie
+        last = [h for h in list(self.hist)[-PERSIST_N:] if t_now - h[0] <= 2 * PERSIST_N]
         count = lambda name: sum(1 for h in last if name in h[3])
         out = {"device": self.device, "typ": self.kind, "pompa": pump,
                "rozruch": t_now < self.grace_until, "rozruch_powod": self.grace_reason if t_now < self.grace_until else "",
@@ -223,7 +248,85 @@ class Stats:
                     out["potwierdzone"].append(k)
         if out["zamrozone"]:
             out["potwierdzone"].append("zamrozony_czujnik")
+        transient = t_now < self.grace_until or (pump is not None and pump != "RUNNING")
+        out["anomaly_score"], out["anomaly_score_glowny"] = self.anomaly_score(last, out["zamrozone"], transient)
         return out
+
+    def _position(self, k, v):
+        """Położenie odczytu w pasie normy: p = |x − mediana| / (odległość mediany od granicy normy
+        po tej samej stronie). p = 0 – odczyt równy medianie, p = 1 – na granicy normy."""
+        pom, z = self.p.get("pomiary", {}), self.p.get("zaleznosci", {})
+        if k in pom:
+            s = pom[k]
+            x, med, lo, hi = v.get(k), s.get("mediana", s["srednia"]), s["norma_od"], s["norma_do"]
+        elif k == "poziom_minus_hydro" and k in z:
+            g = z[k]
+            lvl, hyd = v.get("reported_water_level_m"), v.get("hydrostatic_pressure_m_h2o")
+            x = None if lvl is None or hyd is None else lvl - hyd
+            med, lo, hi = g.get("mediana", g.get("srednia", 0.0)), g["norma_od"], g["norma_do"]
+        elif k == "zapelnienie_vs_poziom" and k in z:
+            c = z[k]
+            lvl, cap = v.get("reported_water_level_m"), v.get("tank_capacity_pct")
+            x = None if lvl is None or cap is None else cap - lvl * c["procent_na_metr"]
+            med, lo, hi = 0.0, -c["odchylka_max"], c["odchylka_max"]
+        else:
+            return None
+        if x is None:
+            return None
+        half = (hi - med) if x >= med else (med - lo)
+        return abs(x - med) / half if half > 0 else None
+
+    def anomaly_score(self, last, zamrozone, transient=False):
+        """anomaly_score (0–1) – ciągła miara, liczona dla każdego pomiaru i zależności z 5 ostatnich
+        odczytów; wynik to wartość najgorszego z nich.
+
+        1) Odczyty w normie (część bazowa, 0–0,3): p = położenie odczytu w pasie normy (0 = mediana,
+           1 = granica normy); s = 0,3 · p², uśrednione po 5 odczytach. Normalna praca daje małe,
+           zmienne wartości (zwykle 0,01–0,10), rosnące, gdy pomiary zbliżają się do granicy normy.
+        2) Odczyty poza normą: w = 0,5 + 0,5 · min(1, d / 8), d – odległość od granicy normy w σr;
+           wynik = min(1, Σw / 3). Jeden skrajny odczyt = 0,333, 3 odczyty tuż za granicą = 0,5
+           (próg – trwałe odchylenie 3 z 5), 3 skrajne = 1,0. Zamrożony czujnik = 1,0.
+        W stanie przejściowym (rozruch, powrót łączności, zatrzymana pompa) obroty, prąd, ciśnienie
+        i drgania nie są liczone."""
+        pom = self.p.get("pomiary", {})
+        z = self.p.get("zaleznosci", {})
+        scores = {}
+        # 1) część bazowa – położenie w pasie normy
+        keys = [k for k in pom if not (transient and k in TRANSIENT)] + \
+               [k for k in ("poziom_minus_hydro", "zapelnienie_vs_poziom") if k in z]
+        for k in keys:
+            ps = [self._position(k, v) for _, v, _, _ in last]
+            ps = [min(1.0, p) for p in ps if p is not None]
+            if ps:
+                scores[k] = SCORE_IN_NORM * sum(p * p for p in ps) / len(ps)
+        # 2) odczyty poza normą
+        sums = {}
+        for _, v, _, fl in last:
+            for k in fl:
+                if k in pom:
+                    s = pom[k]
+                    w = severity(_beyond(v.get(k), s["norma_od"], s["norma_do"], s.get("sigma_r") or s["odchylenie_std"]))
+                elif k == "poziom_minus_hydro" and k in z:
+                    g = z[k]
+                    lvl, hyd = v.get("reported_water_level_m"), v.get("hydrostatic_pressure_m_h2o")
+                    w = severity(_beyond(None if lvl is None or hyd is None else lvl - hyd,
+                                         g["norma_od"], g["norma_do"], g.get("sigma_r") or g.get("odchylenie_std") or 0.01))
+                elif k == "zapelnienie_vs_poziom" and k in z:
+                    c = z[k]
+                    lvl, cap = v.get("reported_water_level_m"), v.get("tank_capacity_pct")
+                    r = None if lvl is None or cap is None else cap - lvl * c["procent_na_metr"]
+                    w = severity(_beyond(r, -c["odchylka_max"], c["odchylka_max"], c["odchylka_max"] / 4))
+                else:                                   # pływak przelewowy, skok poziomu
+                    w = 1.0
+                sums[k] = sums.get(k, 0.0) + w
+        for k, total in sums.items():
+            scores[k] = max(scores.get(k, 0.0), min(1.0, total / SCORE_FULL_COUNT))
+        if zamrozone:
+            scores["zamrozony_czujnik"] = 1.0
+        if not scores:
+            return 0.0, ""
+        k = max(scores, key=scores.get)
+        return round(scores[k], 3), k
 
 
 def render(s):
@@ -254,6 +357,8 @@ def render(s):
         L.append(f"- skok poziomu szybszy niż fizycznie możliwy (2 ost. odczyty): {z.get('skok_poziomu', {}).get('poza', 0)}/2")
     L.append("Zamrożone czujniki (brak normalnego szumu): " + (", ".join(s["zamrozone"]) or "brak"))
     L.append("Trwałe odchylenia wg statystyki: " + (", ".join(s["potwierdzone"]) or "BRAK"))
+    L.append(f"anomaly_score (algorytm): {s['anomaly_score']:.3f}" +
+             (f" – główny: {s['anomaly_score_glowny']}" if s["anomaly_score_glowny"] else ""))
     return "\n".join(L)
 
 
@@ -287,19 +392,49 @@ def system_prompt(profile=None):
         "- pomiar, który normalnie szumi, stoi w miejscu → ZAMROZONY_CZUJNIK_LUB_REPLAY, STRIDE R",
         "- brak anomalii → NORMA, STRIDE \"-\"",
         "",
-        "Normy tej przepompowni (z danych normalnej pracy: średnia ± odchylenie std, pas normy):",
+        "anomaly_score (0–1) w podsumowaniu liczy algorytm dla najgorszego pomiaru z 5 ostatnich odczytów. "
+        "Odczyty w normie: 0,3·p², gdzie p to położenie w pasie normy (0 = mediana, 1 = granica) – w normalnej "
+        "pracy zwykle 0,01–0,10, rośnie, gdy pomiary zbliżają się do granicy. Odczyty poza normą: waga "
+        "w = 0,5 + 0,5·min(1, d/8), d – odległość od granicy w σr, wynik min(1, Σw/3): do 0,33 = pojedynczy "
+        "odczyt (błąd pomiaru), 0,5 = próg trwałego odchylenia (3 z 5), 1,0 = trwała, wyraźna anomalia.",
+        "ai_score (0–1, dwa miejsca po przecinku) to TWOJA ocena, jak bardzo sytuacja jest anomalią, biorąc pod "
+        "uwagę wszystkie pomiary, zależności i stan przejściowy: 0,00–0,20 norma, 0,21–0,50 pojedyncze "
+        "odchylenia lub stan przejściowy (norma), 0,51–0,80 trwałe odchylenie jednego pomiaru, 0,81–1,00 kilka "
+        "pomiarów trwale i wyraźnie poza normą albo naruszona zależność fizyczna. Przy anomalia=false "
+        "ai_score nie przekracza 0,50. Licz ai_score za każdym razem od nowa: wyjdź od anomaly_score i "
+        "skoryguj go o to, co widzisz w pomiarach (ile pomiarów odbiega, jak daleko w sigmach, czy razem, "
+        "zależności fizyczne, stan przejściowy). Wartość ma się zmieniać razem z pomiarami.",
+        "",
+        "Jak policzono normy (osobno dla każdego urządzenia):",
+        "- średnia μ = (1/n)·Σx, odchylenie standardowe σ = √((1/n)·Σ(x−μ)²),",
+        "- mediana = środkowy odczyt, MAD = mediana(|x − mediana|), odporne odchylenie σr = 1,4826·MAD,",
+        "- odczyty dalej niż 6·σr od mediany (epizody awarii) odrzucono przed liczeniem normy,",
+        "- norma = mediana ± 4·σr (nie węższa niż zakres czystych danych); odchylenie odczytu z = (x − mediana)/σr,",
+        "- wyjątki: poziom i ciśnienie hydrostatyczne = zakres pracy ± 0,5 m, zapełnienie = zakres pracy ± 8,3 %, "
+        "sygnał GSM ≥ 10 CSQ.",
+        "",
+        "Normy tej przepompowni (μ ± σ | mediana | MAD | σr | norma | max zmiana na sekundę):",
     ]
     for dev, p in prof.items():
         L.append(f"{dev}:")
         for k, s in p.get("pomiary", {}).items():
-            L.append(f"  - {k} ({NAMES.get(k, k)}): {s['srednia']:.2f} ± {s['odchylenie_std']:.2f}, norma {s['norma_od']:.2f}–{s['norma_do']:.2f}")
+            sr = s.get("sigma_r", s["odchylenie_std"])
+            L.append(f"  - {k} ({NAMES.get(k, k)}): μ={s['srednia']:.2f} ± σ={s['odchylenie_std']:.2f} | "
+                     f"mediana {s.get('mediana', s['srednia']):g} | MAD {sr / 1.4826:.2f} | σr {sr:.2f} | "
+                     f"norma {s['norma_od']:.2f}–{s['norma_do']:.2f} | max zmiana {s.get('max_zmiana_na_s') or 0:.3g}/s")
         z = p.get("zaleznosci", {})
         if "poziom_minus_hydro" in z:
-            L.append(f"  - poziom − ciśnienie hydrostatyczne: {z['poziom_minus_hydro']['mediana']:.2f} m, "
-                     f"norma {z['poziom_minus_hydro']['norma_od']:.2f}–{z['poziom_minus_hydro']['norma_do']:.2f}")
+            g = z["poziom_minus_hydro"]
+            L.append(f"  - poziom − ciśnienie hydrostatyczne: mediana {g.get('mediana', g.get('srednia', 0)):g} m | "
+                     f"σr {g.get('sigma_r', g.get('odchylenie_std', 0)):g} | norma {g['norma_od']:g}–{g['norma_do']:g} m")
+        if "zapelnienie_vs_poziom" in z:
+            c = z["zapelnienie_vs_poziom"]
+            L.append(f"  - zapełnienie = {c['procent_na_metr']:g} % × poziom (zbiornik {c['wysokosc_zbiornika_m']:g} m), "
+                     f"dopuszczalna odchyłka ±{c['odchylka_max']:g} %")
+            L.append("  - pływak przelewowy: w normie zawsze nieaktywny")
     L += ["",
           "Odpowiadasz WYŁĄCZNIE obiektem JSON: {\"anomalia\": true/false, \"kategoria\": ..., \"stride\": ..., "
-          "\"powod\": jedno krótkie zdanie po polsku z wartościami, które zdecydowały}."]
+          "\"powod\": jedno krótkie zdanie po polsku z wartościami, które zdecydowały, \"ai_score\": 0–1}."]
     return "\n".join(L)
 
 
@@ -315,6 +450,17 @@ def ask_ollama(prompt, with_system):
     return json.loads(reply["message"]["content"])
 
 
+def _score(v):
+    """ai_score w skali 0–1 (2 miejsca); gdyby model podał procent (np. 95), przeliczamy na 0,95."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    if x > 1:
+        x /= 100
+    return round(max(0.0, min(1.0, x)), 2)
+
+
 def decide(ans, s):
     """Łączy decyzję AI ze statystyką (ochrona przed pomyłkami małego modelu)."""
     kat = ans.get("kategoria") if ans.get("kategoria") in KATEGORIE else "NORMA"
@@ -324,7 +470,8 @@ def decide(ans, s):
     v = {"ai_anomalia": ai_says and potw, "ai_kategoria": kat if ai_says and potw else "NORMA",
          "ai_stride": stride if ai_says and potw else "-", "ai_powod": str(ans.get("powod", ""))[:300],
          "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń",
-         "ai_rozruch": s["rozruch"], "ai_uwaga": ""}
+         "ai_rozruch": s["rozruch"], "ai_uwaga": "",
+         "anomaly_score": s["anomaly_score"], "ai_score": _score(ans.get("ai_score"))}
     if ai_says and not potw:
         v["ai_uwaga"] = f"AI zgłosiło {kat}, ale statystyka nie potwierdza trwałego odchylenia – odrzucone"
     elif potw and not ai_says:
@@ -378,21 +525,25 @@ class DeviceAnalyzer(threading.Thread):
                 v = {"ai_anomalia": False, "ai_kategoria": "BRAK_OCENY", "ai_stride": "-", "ai_status": "blad",
                      "ai_powod": f"Ollama: błąd {e.code} – {e.read()[:150].decode(errors='replace')} "
                                  f"(czy model {OLLAMA_MODEL} jest utworzony? ollama list)",
-                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń"}
+                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń",
+                     "anomaly_score": s["anomaly_score"], "ai_score": None}
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 v = {"ai_anomalia": False, "ai_kategoria": "BRAK_OCENY", "ai_stride": "-", "ai_status": "blad",
                      "ai_powod": f"Ollama niedostępna ({OLLAMA_URL}): {getattr(e, 'reason', e)}",
-                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń"}
+                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń",
+                     "anomaly_score": s["anomaly_score"], "ai_score": None}
             except (ValueError, KeyError) as e:
                 v = {"ai_anomalia": False, "ai_kategoria": "BRAK_OCENY", "ai_stride": "-", "ai_status": "blad",
                      "ai_powod": f"niepoprawna odpowiedź modelu: {e}",
-                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń"}
+                     "ai_statystyka": ", ".join(s["potwierdzone"]) or "brak trwałych odchyleń",
+                     "anomaly_score": s["anomaly_score"], "ai_score": None}
             v.update(ai_czas_odpowiedzi_s=round(time.time() - t0, 1),
                      ai_ocena_o=datetime.now(timezone.utc).isoformat(), _t=time.time())
             with self.lock:
                 self.verdict = v
             (log.warning if v["ai_anomalia"] or v.get("ai_uwaga") or v["ai_status"] != "ok" else log.info)(
-                "AI %s: %s %s (%.1f s) %s %s", self.device, v["ai_kategoria"], v["ai_stride"],
+                "AI %s: %s %s score=%s ai_score=%s (%.1f s) %s %s", self.device, v["ai_kategoria"], v["ai_stride"],
+                v.get("anomaly_score"), v.get("ai_score"),
                 v["ai_czas_odpowiedzi_s"], v["ai_powod"], v.get("ai_uwaga", ""))
             time.sleep(max(0.0, AI_INTERVAL_S - (time.time() - t0)))
 
@@ -421,6 +572,17 @@ def notify_status(device, state):
 def latest(device):
     a = _analyzers.get(device)
     return a.latest() if a else {}
+
+
+def live_score(device):
+    """anomaly_score policzony dla najnowszego odczytu (zmienia się co odczyt, niezależnie od tego,
+    jak często odpowiada model)."""
+    a = _analyzers.get(device)
+    if not a:
+        return None
+    with a.lock:
+        s = a.stats.summary()
+    return s["anomaly_score"] if s else None
 
 
 def info():

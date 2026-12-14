@@ -49,11 +49,11 @@ SHOW = {
 
 # ---------- rejestr incydentów ----------
 INCIDENT_FIELDS = ["czas_odbioru", "czas_urzadzenia", "id_incydentu", "device_id", "zdarzenie", "czas_trwania_s", "rodzaj",
-                   "ai_kategoria", "ai_stride", "ai_powod",
+                   "ai_kategoria", "ai_stride", "ai_powod", "anomaly_score", "ai_score",
                    "sequence_id", "pomiary", "temat"]
 CONTEXT_S = float(os.environ.get("INCIDENT_CONTEXT_S", "5"))   # ile sekund danych przed i po incydencie
 SUMMARY_FIELDS = ["id_incydentu", "device_id", "poczatek", "koniec", "czas_trwania_s", "rodzaj",
-                  "opis_ai", "probek_przed", "probek_w_trakcie", "probek_po", "plik_szczegolow"]
+                  "opis_ai", "max_anomaly_score", "max_ai_score", "probek_przed", "probek_w_trakcie", "probek_po", "plik_szczegolow"]
 
 active_incident = {}      # device_id -> słownik trwającego incydentu
 closing_incident = {}     # device_id -> incydent po zakończeniu, zbierający dane "po"
@@ -84,6 +84,8 @@ def log_incident(device, zdarzenie, rodzaj, rec=None, topic="", raw=None, inc_id
         "ai_kategoria": ml.get("ai_kategoria", ""),
         "ai_stride": ml.get("ai_stride", ""),
         "ai_powod": ml.get("ai_powod", ""),
+        "anomaly_score": ml.get("anomaly_score", ""),
+        "ai_score": ml.get("ai_score", ""),
         "sequence_id": rec.get("sequence_id", ""),
         "pomiary": "; ".join(f"{k}={v}" for k, v in rec.get("metrics", {}).items()),
         "temat": topic,
@@ -118,6 +120,9 @@ def finish_incident(device):
     if not inc or not INCIDENT_DIR:
         return
     opisy = [r["ai"].get("ai_powod") for r in inc["w_trakcie"] if r["ai"].get("ai_anomalia")]
+    def top(key):
+        vals = [r["ai"].get(key) for r in inc["w_trakcie"] if isinstance(r["ai"].get(key), (int, float))]
+        return max(vals) if vals else ""
     details_dir = os.path.join(INCIDENT_DIR, "szczegoly")
     os.makedirs(details_dir, exist_ok=True)
     fname = f"{inc['id']}.json"
@@ -137,6 +142,7 @@ def finish_incident(device):
                     "koniec": inc["end_iso"], "czas_trwania_s": inc["duration"],
                     "rodzaj": ", ".join(sorted(inc["rodzaje"])),
                     "opis_ai": opisy[0] if opisy else "",
+                    "max_anomaly_score": top("anomaly_score"), "max_ai_score": top("ai_score"),
                     "probek_przed": len(inc["przed"]), "probek_w_trakcie": len(inc["w_trakcie"]),
                     "probek_po": len(inc["po"]), "plik_szczegolow": f"szczegoly/{fname}"})
     log.info("Zapisano incydent %s (%.1f s) -> szczegoly/%s", inc["id"], inc["duration"], fname)
@@ -293,10 +299,13 @@ def handle_message(msg):
     m = rec.get("metrics", {})
     ollama_ai.add(rec)                       # odczyt trafia do bufora AI TEGO urządzenia
     rec["ai"] = ollama_ai.latest(device)     # obowiązująca (ostatnia) ocena AI dla urządzenia
+    score = ollama_ai.live_score(device)     # anomaly_score liczony dla TEGO odczytu
+    if score is not None:
+        rec["ai"]["anomaly_score"] = score
     ai = rec["ai"]
     values = ", ".join(f"{k}={m[k]}" for k in SHOW.get(rec.get("device_type"), m) if k in m)
     log.info("%s | %s | AI: %s", device, values, ai.get("ai_kategoria", "czeka na pierwszą ocenę"))
-    update_status(device, **{k: v for k, v in ai.items() if k.startswith("ai_")})
+    update_status(device, **{k: v for k, v in ai.items() if k.startswith("ai_") or k == "anomaly_score"})
 
     kind_ = incident_kind(rec)
     track_incident(device, rec, kind_, msg.topic)
@@ -311,7 +320,8 @@ def write_csv(rec):
     import csv
     ai = rec.get("ai", {})
     row = {"czas_odbioru": rec.get("czas_odbioru"), "timestamp": rec.get("timestamp"), "device_id": rec.get("device_id"), **rec.get("metrics", {}),
-           "ai_anomalia": ai.get("ai_anomalia", ""), "ai_kategoria": ai.get("ai_kategoria", "")}
+           "ai_anomalia": ai.get("ai_anomalia", ""), "ai_kategoria": ai.get("ai_kategoria", ""),
+           "anomaly_score": ai.get("anomaly_score", ""), "ai_score": ai.get("ai_score", "")}
     f, w = open_csv(os.path.join(CSV_DIR, f"{rec['device_id']}.csv"), list(row))
     with f:
         w.writerow(row)
