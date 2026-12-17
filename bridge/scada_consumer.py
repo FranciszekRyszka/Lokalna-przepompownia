@@ -47,7 +47,7 @@ SHOW = {
 }
 
 
-# ---------- rejestr incydentów ----------
+# rejestr incydentów 
 INCIDENT_FIELDS = ["czas_odbioru", "czas_urzadzenia", "id_incydentu", "device_id", "zdarzenie", "czas_trwania_s", "rodzaj",
                    "ai_kategoria", "ai_stride", "ai_powod", "anomaly_score", "ai_score",
                    "sequence_id", "pomiary", "temat"]
