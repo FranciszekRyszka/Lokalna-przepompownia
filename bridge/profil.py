@@ -11,11 +11,11 @@ Jak liczymy normę (odporną na błędy statystyczne):
   2. Czyszczenie: odrzucamy odczyty, w których któryś pomiar odbiega od mediany
      o więcej niż 6·sigma_r (np. epizod zużycia łożysk w danych), i liczymy jeszcze raz.
   3. Pas normy = mediana ± K·sigma_r (K=4), ale nie węższy niż zakres
-     faktycznie zaobserwowany w czystych danych (percentyl 0,1–99,9).
+     faktycznie zaobserwowany w czystych danych (percentyl 0,1-99,9).
   4. Szybkość zmian: maksymalna zmiana na sekundę w czystych danych (bez przerw w łączności).
-  5. Zbiornik: zależności fizyczne – poziom − ciśnienie hydrostatyczne
+  5. Zbiornik: zależności fizyczne - poziom − ciśnienie hydrostatyczne
      oraz zapełnienie[%] ≈ poziom/H·100.
-  6. Pomiary „szumiące” (zmieniają się co odczyt) – jeśli nagle stoją w miejscu,
+  6. Pomiary „szumiące” (zmieniają się co odczyt) - jeśli nagle stoją w miejscu,
      to podejrzenie zamrożenia czujnika lub powtórki starych danych (replay).
 
 Użycie:
@@ -37,7 +37,7 @@ METRICS = {
     "tank": ["reported_water_level_m", "hydrostatic_pressure_m_h2o", "tank_capacity_pct",
              "network_main_pressure_bar", "turbidity_ntu"],
 }
-# poziom zbiornika zmienia się w czasie (napełnianie/opróżnianie) – pas = zakres pracy ± zapas
+# poziom zbiornika zmienia się w czasie (napełnianie/opróżnianie) - pas = zakres pracy ± zapas
 LEVEL_MARGIN_M = 0.5
 K = 4.0          # szerokość pasa normy w sigma_r
 CLEAN_K = 6.0    # próg odrzucania podczas czyszczenia
@@ -70,7 +70,7 @@ def load(path):
     with open(path) as f:
         for r in csv.DictReader(f):
             try:
-                # czas z urządzenia – odczyty co ~1 s (czas odbioru bywa „ściśnięty” po przerwach)
+                # czas z urządzenia - odczyty co ~1 s (czas odbioru bywa „ściśnięty” po przerwach)
                 t = datetime.fromisoformat(r.get("timestamp") or r["czas_odbioru"]).timestamp()
             except (KeyError, ValueError):
                 continue
@@ -102,7 +102,7 @@ def build_device(device, rows):
         for m in mets:
             med, sr = base[m]
             sr = max(sr, step(data[m]) or 1e-6)
-            # poziom zbiornika zmienia się w czasie – nie czyścimy go po odchyleniu od mediany
+            # poziom zbiornika zmienia się w czasie - nie czyścimy go po odchyleniu od mediany
             if m not in ("reported_water_level_m", "hydrostatic_pressure_m_h2o", "tank_capacity_pct") \
                     and abs(data[m][i] - med) > CLEAN_K * sr:
                 bad = True
@@ -171,7 +171,7 @@ def main():
         files = sorted(glob.glob(os.path.join(a.csv_dir, f"{dev}*.csv")))
         rows = [r for f in files for r in load(f)]
         if not rows:
-            print(f"{dev}: brak danych – pomijam")
+            print(f"{dev}: brak danych - pomijam")
             continue
         p = build_device(dev, rows)
         out["urzadzenia"][dev] = p
