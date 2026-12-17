@@ -1,7 +1,7 @@
 """
 Most API -> MQTT dla przepompowni Aqua-Zdrój.
 
-Co kilka sekund pobiera dane telemetryczne z API generatora (JSON),
+Co kilka sekund pobiera dane telemetryczne z API,
 a każdy rekord publikuje na brokerze w jego temacie mqtt_topic,
 np. ot/aqua_zdroj/well_rtu_01/telemetry.
 
@@ -24,8 +24,8 @@ import urllib.request
 
 import paho.mqtt.client as mqtt
 
-API_URL = os.environ.get("API_URL", "")            # adres API od prowadzącego
-API_FILE = os.environ.get("API_FILE", "")          # albo lokalny plik JSON (do testów)
+API_URL = os.environ.get("API_URL", "")           
+API_FILE = os.environ.get("API_FILE", "")          
 DEVICE_IDS = [d.strip() for d in os.environ.get("DEVICE_IDS", "well_rtu_01,well_rtu_02,tank_main_01").split(",") if d.strip()]
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL", "5"))
 MQTT_HOST = os.environ.get("MQTT_HOST", "mosquitto")
@@ -33,21 +33,20 @@ MQTT_PORT = int(os.environ.get("MQTT_PORT", "8883"))
 MQTT_CAFILE = os.environ.get("MQTT_CAFILE", "/certs/ca.crt")
 CREDENTIALS_FILE = os.environ.get("CREDENTIALS_FILE", "/run/secrets/devices.json")
 TOPIC_PREFIX = "ot/aqua_zdroj/"
-# Do brokera przekazujemy TYLKO te pola (identyfikacja urządzenia + pomiary).
-# Wszystko inne z API jest odrzucane – system nie korzysta z ocen generatora.
+
 KEEP_FIELDS = ("timestamp", "sequence_id", "scenario_id", "scenario_code", "company", "device_id",
                "device_name", "device_type", "mqtt_topic", "security_metadata", "metrics")
-QOS = 1  # zgodnie z recommended_qos w danych z API
+QOS = 1  
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [bridge] %(message)s")
 log = logging.getLogger()
 
 with open(CREDENTIALS_FILE) as f:
-    CREDENTIALS = json.load(f)          # {"well_rtu_01": "haslo", ...}
-
-clients = {}                            # device_id -> mqtt.Client
-last_sequence = {}                      # device_id -> ostatnio wysłany sequence_id
-queues = {}                             # device_id -> kolejka rekordów do wysłania
+    CREDENTIALS = json.load(f)         
+  
+clients = {}                          
+last_sequence = {}                      
+queues = {}                            
 
 
 def _get_json(url):
@@ -102,7 +101,7 @@ def handle_payload(payload):
     """Rozdziela rekordy do kolejek urządzeń – nic tu nie czeka na broker."""
     global _seen_format
     recs = records_from(payload)
-    if not _seen_format:                 # raz pokazujemy, jak wygląda JSON z API (pomoc w diagnozie)
+    if not _seen_format:                 # raz pokazujemy, jak wygląda JSON z API 
         _seen_format = True
         log.info("Format API: %s", ", ".join(f"{r.get('device_id')}: pola {sorted(r)}" for r in recs[:3])
                  or f"brak rekordów, klucze odpowiedzi: {sorted(payload) if isinstance(payload, dict) else type(payload).__name__}")
@@ -119,9 +118,7 @@ def handle_payload(payload):
                 pass
         q.put(rec)
 
-
 sent = {}                               # device_id -> liczba wysłanych od ostatniego raportu
-
 
 def device_worker(device_id):
     """Osobny wątek jednego urządzenia: publikuje jego rekordy niezależnie od innych."""
@@ -252,7 +249,7 @@ def main():
                     handle_payload(json.load(f))
             else:
                 read_api_once()
-        except Exception as e:  # błąd API lub sieci nie może zatrzymać mostu
+        except Exception as e: 
             log.error("Błąd pobierania/publikacji: %s", e)
         time.sleep(POLL_INTERVAL)
 
