@@ -45,7 +45,7 @@ def tail_rows(device, n, path=None):
         chunk = f.read().decode("utf-8", "replace")
     lines = chunk.splitlines()
     if size > TAIL_BYTES:
-        lines = lines[1:]            # pierwsza linia może być ucięta
+        lines = lines[1:]            
     reader = csv.DictReader(io.StringIO(header + "\n".join(lines[-n:])))
     return [{k: convert(v) for k, v in row.items()} for row in reader]
 
