@@ -1,9 +1,9 @@
 # =====================================================================
-#  Aqua-Zdrój – pliki, które NIE trafiają do repozytorium
-#  Kod i konfiguracja są w repo; sekrety i dane powstające w trakcie pracy – nie.
+#  Aqua-Zdrój - pliki, które NIE trafiają do repozytorium
+#  Kod i konfiguracja są w repo; sekrety i dane powstające w trakcie pracy - nie.
 # =====================================================================
 
-# --- Sekrety: hasła, klucze, certyfikaty, adres API ---
+#  Sekrety: hasła, klucze, certyfikaty, adres API 
 .env
 bridge/devices.json
 config/passwd
@@ -15,7 +15,7 @@ ca-private/*
 *.csr
 *.srl
 
-# --- Dane generowane przez kontenery ---
+#  Dane generowane przez kontenery 
 data/*
 !data/.gitkeep
 log/*
@@ -27,21 +27,21 @@ incydenty/*
 wireshark/*
 !wireshark/.gitkeep
 
-# --- Przechwycony ruch sieciowy (może zawierać hasła z portu 1883) ---
+#  Przechwycony ruch sieciowy (może zawierać hasła z portu 1883) 
 *.pcap
 *.pcapng
 
-# --- Python ---
+#  Python 
 __pycache__/
 *.py[cod]
 
-# --- Kopie i stare pliki ---
+#  Kopie i stare pliki 
 *.old
 *.bak
 *.swp
 docker-compose.yaml
 
-# --- System i edytory ---
+#  System i edytory 
 .DS_Store
 Thumbs.db
 .vscode/
