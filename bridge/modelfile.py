@@ -7,12 +7,12 @@ zasady decyzji, kategorie STRIDE) + przykłady uczące (few-shot): gotowe pary
 norma, pojedynczy błąd pomiaru, rozruch pompy, zużycie łożysk, spoofing czujnika
 poziomu, przelewanie, zamrożony czujnik (replay), zakłócenie GSM.
 
-Przykłady są generowane z profilu normy (mediana ± szum), więc pasują do
+Przykłady są generowane z profilu normy (mediana +/- błąd pomiaru), więc pasują do
 naszych urządzeń. Po zmianie profilu wystarczy wygenerować Modelfile od nowa.
 
 Użycie:
   python modelfile.py --profil profil.json --out Modelfile
-  (Windows, PowerShell)  ollama create aqua-zdroj -f Modelfile
+  ollama create aqua-zdroj -f Modelfile
 """
 import argparse
 import json
@@ -72,19 +72,19 @@ def examples(profile):
             ans = {**ans, "ai_score": round(min(0.2, summ["anomaly_score"] + 0.01), 2)}
         ex.append((A.render(summ), json.dumps(ans, ensure_ascii=False)))
 
-    # 1. norma – studnia
+    # 1. norma - studnia
     add(gen(profile, W, 12, seed=1),
         {"anomalia": False, "kategoria": "NORMA", "ai_score": None, "stride": "-", "powod": "Wszystkie pomiary pompy w normie, brak trwałych odchyleń."})
 
-    # 2. pojedynczy błąd pomiaru (1/5) – to NIE jest anomalia
+    # 2. pojedynczy błąd pomiaru (1/5) - NIE jest anomalią
     def spike(i, m):
         if i == 11:
             m["vibration_rms_mm_s"] = 6.4
     add(gen(profile, W, 12, spike, seed=2),
         {"anomalia": False, "kategoria": "NORMA", "ai_score": 0.3, "stride": "-",
-         "powod": "Jednorazowy skok drgań do 6,4 mm/s (1 z 5 odczytów) – błąd pomiaru, nie anomalia."})
+         "powod": "Jednorazowy skok drgań do 6,4 mm/s (1 z 5 odczytów) - błąd pomiaru, nie anomalia."})
 
-    # 3. rozruch pompy – stan przejściowy
+    # 3. rozruch pompy - stan przejściowy
     def startup(i, m):
         if i < 6:
             m.update(pump_rpm=0, motor_current_a=0.0, discharge_pressure_bar=0.0, vibration_rms_mm_s=0.0)
@@ -102,7 +102,7 @@ def examples(profile):
                      motor_current_a=round(34.5 + (i % 3) * 0.4, 1), pump_rpm=2900 + (i % 4) * 10)
     add(gen(profile, W, 12, bearing, seed=4),
         {"anomalia": True, "kategoria": "ANOMALIA_MECHANICZNA_POMPY", "ai_score": 0.95, "stride": "D",
-         "powod": "Trwale wysokie drgania ok. 12 mm/s, temperatura łożyska ok. 90°C i prąd ok. 35 A przy spadku obrotów – uszkodzenie łożysk."})
+         "powod": "Trwale wysokie drgania ok. 12 mm/s, temperatura łożyska ok. 90°C i prąd ok. 35 A przy spadku obrotów - uszkodzenie łożysk."})
 
     # 5. zakłócenie GSM
     def gsm(i, m):
@@ -110,9 +110,9 @@ def examples(profile):
             m["gsm_signal_csq"] = 4 + i % 3
     add(gen(profile, "well_rtu_02", 12, gsm, seed=5),
         {"anomalia": True, "kategoria": "ZAKLOCENIE_LACZNOSCI", "ai_score": 0.8, "stride": "D",
-         "powod": "Sygnał GSM trwale ok. 5 CSQ przy normie od 10 – możliwe zagłuszanie łącza."})
+         "powod": "Sygnał GSM trwale ok. 5 CSQ przy normie od 10 - możliwe zagłuszanie łącza."})
 
-    # 6. norma – zbiornik
+    # 6. norma - zbiornik
     add(gen(profile, T, 12, seed=6),
         {"anomalia": False, "kategoria": "NORMA", "ai_score": None, "stride": "-",
          "powod": "Poziom zgodny z ciśnieniem hydrostatycznym, magistrala i mętność w normie."})
@@ -124,7 +124,7 @@ def examples(profile):
                      overflow_float_switch_active=True, network_main_pressure_bar=5.4)
     add(gen(profile, T, 12, spoof, seed=7),
         {"anomalia": True, "kategoria": "NIESPOJNOSC_CZUJNIKA_POZIOMU", "ai_score": 0.98, "stride": "S",
-         "powod": "Czujnik podaje 1,15 m, a ciśnienie hydrostatyczne 5,87 m i pływak przelewowy aktywny – fałszywy niski poziom (spoofing)."})
+         "powod": "Czujnik podaje 1,15 m, a ciśnienie hydrostatyczne 5,87 m i pływak przelewowy aktywny - fałszywy niski poziom (spoofing)."})
 
     # 8. zamrożony czujnik / replay
     def frozen(i, m):
@@ -132,12 +132,12 @@ def examples(profile):
             m.update(network_main_pressure_bar=4.1, turbidity_ntu=0.45)
     add(gen(profile, T, 14, frozen, seed=8),
         {"anomalia": True, "kategoria": "ZAMROZONY_CZUJNIK_LUB_REPLAY", "ai_score": 0.85, "stride": "R",
-         "powod": "Ciśnienie magistrali i mętność od 10 odczytów identyczne, choć normalnie szumią – zamrożony czujnik lub powtórka danych."})
+         "powod": "Ciśnienie magistrali i mętność od 10 odczytów identyczne, choć normalnie szumią - zamrożony czujnik lub powtórka danych."})
     return ex
 
 
 def build(profile, base=BASE_MODEL):
-    L = [f"# Model AI przepompowni Aqua-Zdrój – wygenerowano {datetime.now():%Y-%m-%d %H:%M} (modelfile.py)",
+    L = [f"# Model AI przepompowni Aqua-Zdrój - wygenerowano {datetime.now():%Y-%m-%d %H:%M} (modelfile.py)",
          f"FROM {base}", "PARAMETER temperature 0", "PARAMETER num_ctx 8192", "",
          'SYSTEM """' + A.system_prompt(profile).replace('"""', "'''") + '"""', ""]
     for user, assistant in examples(profile):
