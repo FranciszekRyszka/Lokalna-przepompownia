@@ -1,4 +1,4 @@
-# Aqua-Zdrój – bezpieczna telemetria i wykrywanie anomalii dla lokalnej przepompowni wody
+# Aqua-Zdrój - bezpieczna telemetria i wykrywanie anomalii dla lokalnej przepompowni wody
 
 System dla lokalnej przepompowni wody (scenariusz 2). Pobiera telemetrię z API
 generatora, przesyła ją przez zabezpieczony broker MQTT (TLS, konta, ACL),
@@ -21,8 +21,8 @@ API generatora ──GET──▶ api-bridge ──MQTT/TLS 8883──▶ mosqui
 |---|---|---|
 | `mosquitto` | broker MQTT: port 8883 (TLS) oraz 1883 (bez TLS, tylko do porównań) | `127.0.0.1:8883`, `127.0.0.1:1883` |
 | `wireshark` | analiza ruchu brokera w przeglądarce | http://localhost:3000 |
-| `api-bridge` | pobiera dane z API i publikuje je jako 3 urządzenia (`well_rtu_01`, `well_rtu_02`, `tank_main_01`), każde z własnym kontem | – |
-| `scada-consumer` | odbiera telemetrię, przekazuje ją do oceny AI, zapisuje CSV i rejestr incydentów | – |
+| `api-bridge` | pobiera dane z API i publikuje je jako 3 urządzenia (`well_rtu_01`, `well_rtu_02`, `tank_main_01`), każde z własnym kontem | - |
+| `scada-consumer` | odbiera telemetrię, przekazuje ją do oceny AI, zapisuje CSV i rejestr incydentów | - |
 | `dashboard` | wykresy na żywo, stan urządzeń, ocena AI i rejestr incydentów | http://localhost:8080 |
 | Ollama (poza Dockerem) | model `aqua-zdroj` oceniający pomiary | port 11434 |
 
@@ -30,7 +30,7 @@ API generatora ──GET──▶ api-bridge ──MQTT/TLS 8883──▶ mosqui
 aqua-zdroj/
 ├── docker-compose.yml        definicja kontenerów
 ├── env.example               wzór pliku .env (adres API, hasło SCADA, adres Ollamy)
-├── przyklad_api.json         przykładowa odpowiedź API – test bez dostępu do API
+├── przyklad_api.json         przykładowa odpowiedź API - test bez dostępu do API
 ├── config/
 │   ├── mosquitto.conf        konfiguracja brokera
 │   └── acl.conf              uprawnienia kont do tematów
@@ -49,7 +49,7 @@ aqua-zdroj/
 └── documentation/            dokumentacja projektu
 ```
 
-Certyfikaty, hasła i plik `.env` nie są częścią repozytorium – każda instalacja tworzy własne.
+Certyfikaty, hasła i plik `.env` nie są częścią repozytorium - każda instalacja tworzy własne.
 
 ---
 
@@ -104,7 +104,7 @@ Wynik ostatniej komendy: `certs/server.crt: OK`.
 
 ### 3. Konta MQTT
 
-Zamiast `HASLO` wpisz własne hasła i zapisz je – będą potrzebne w kroku 4.
+Zamiast `HASLO` wpisz własne hasła i zapisz je - będą potrzebne w kroku 4.
 Pierwsza komenda tworzy plik (`-c`), kolejne dopisują konta.
 
 ```bash
@@ -142,10 +142,10 @@ spoza `localhost`:
 
 | System | Ustawienie | `OLLAMA_URL` w `.env` |
 |---|---|---|
-| Windows + WSL2 | PowerShell: `setx OLLAMA_HOST "0.0.0.0:11434"`, potem zamknij i uruchom Ollamę ponownie; w zaporze Windows zezwól tylko na sieci prywatne | `http://<adres Windowsa z WSL>:11434` – adres: `ip route show default \| awk '{print $3}'` |
+| Windows + WSL2 | PowerShell: `setx OLLAMA_HOST "0.0.0.0:11434"`, potem zamknij i uruchom Ollamę ponownie; w zaporze Windows zezwól tylko na sieci prywatne | `http://<adres Windowsa z WSL>:11434` - adres: `ip route show default \| awk '{print $3}'` |
 | Linux | `sudo systemctl edit ollama` → `Environment="OLLAMA_HOST=0.0.0.0:11434"`, potem `sudo systemctl restart ollama` | `http://host.docker.internal:11434` |
 
-Sprawdzenie połączenia z kontenera – w miejsce `http://host.docker.internal:11434` wstaw swój `OLLAMA_URL`:
+Sprawdzenie połączenia z kontenera - w miejsce `http://host.docker.internal:11434` wstaw swój `OLLAMA_URL`:
 
 ```bash
 sudo docker run --rm --add-host host.docker.internal:host-gateway curlimages/curl \
@@ -178,7 +178,7 @@ nano .env
 | `OLLAMA_MODEL` | `aqua-zdroj` |
 | `AI_INTERVAL_S` | co ile sekund AI ocenia każde urządzenie (domyślnie 5) |
 
-Sprawdzenie API: `curl -s --max-time 5 "ADRES_API" | head -c 300` – ma wyświetlić JSON.
+Sprawdzenie API: `curl -s --max-time 5 "ADRES_API" | head -c 300` - ma wyświetlić JSON.
 
 ### 6. Uprawnienia
 
@@ -254,12 +254,12 @@ pracy (13.12.2026) skryptem `profil.py`:
 
 Na bieżąco liczone są średnia i odchylenie standardowe z ostatnich 10 s oraz:
 
-- **trwałość** – odchylenie liczy się, gdy co najmniej 3 z 5 ostatnich odczytów są poza normą;
+- **trwałość** - odchylenie liczy się, gdy co najmniej 3 z 5 ostatnich odczytów są poza normą;
   pojedynczy odczyt poza normą traktowany jest jako błąd pomiaru,
-- **stan przejściowy** – przez 5 s po rozruchu lub wyłączeniu pompy i po powrocie łączności
+- **stan przejściowy** - przez 5 s po rozruchu lub wyłączeniu pompy i po powrocie łączności
   obroty, prąd, ciśnienie i drgania nie są porównywane z normą; przy zatrzymanej pompie również nie,
-- **zamrożony czujnik** – pomiar, który normalnie się zmienia, a pozostaje stały (możliwa powtórka danych),
-- **skok poziomu** – zmiana szybsza niż fizycznie możliwa.
+- **zamrożony czujnik** - pomiar, który normalnie się zmienia, a pozostaje stały (możliwa powtórka danych),
+- **skok poziomu** - zmiana szybsza niż fizycznie możliwa.
 
 **2. Decyzja modelu AI.** Co `AI_INTERVAL_S` sekund podsumowanie trafia do modelu
 `aqua-zdroj`, który odpowiada w formacie JSON: anomalia, kategoria, zagrożenie STRIDE i
@@ -270,14 +270,14 @@ zasady decyzji, kategorie STRIDE i przykłady (`bridge/Modelfile`).
 
 | Kategoria | STRIDE |
 |---|---|
-| `ANOMALIA_MECHANICZNA_POMPY` – drgania, temperatura łożyska, prąd silnika | D |
-| `ANOMALIA_HYDRAULICZNA` – ciśnienie tłoczenia, obroty | T |
-| `ZAKLOCENIE_LACZNOSCI` – słaby sygnał GSM | D |
-| `NIESPOJNOSC_CZUJNIKA_POZIOMU` – poziom niezgodny z ciśnieniem hydrostatycznym (spoofing) | S |
-| `PRZELEWANIE_ZBIORNIKA` – aktywny pływak przelewowy | D |
-| `ANOMALIA_MAGISTRALI` – ciśnienie w magistrali | T |
-| `JAKOSC_WODY` – mętność | T |
-| `ZAMROZONY_CZUJNIK_LUB_REPLAY` – pomiar stoi w miejscu | R |
+| `ANOMALIA_MECHANICZNA_POMPY` - drgania, temperatura łożyska, prąd silnika | D |
+| `ANOMALIA_HYDRAULICZNA` - ciśnienie tłoczenia, obroty | T |
+| `ZAKLOCENIE_LACZNOSCI` - słaby sygnał GSM | D |
+| `NIESPOJNOSC_CZUJNIKA_POZIOMU` - poziom niezgodny z ciśnieniem hydrostatycznym (spoofing) | S |
+| `PRZELEWANIE_ZBIORNIKA` - aktywny pływak przelewowy | D |
+| `ANOMALIA_MAGISTRALI` - ciśnienie w magistrali | T |
+| `JAKOSC_WODY` - mętność | T |
+| `ZAMROZONY_CZUJNIK_LUB_REPLAY` - pomiar stoi w miejscu | R |
 
 ### Przeliczenie norm z nowych danych
 
@@ -300,14 +300,14 @@ Klient MQTT w kontenerze (hasła wpisz własne):
 alias mq='sudo docker run --rm -i --network mosquitto_default -v "$PWD/certs:/certs:ro" eclipse-mosquitto:2'
 ```
 
-**Test bez API** – wysłanie przykładowych danych z pliku:
+**Test bez API** - wysłanie przykładowych danych z pliku:
 
 ```bash
 sudo docker compose run --rm -e API_URL= -e API_FILE=/app/przyklad_api.json \
   -v "$PWD/przyklad_api.json:/app/przyklad_api.json:ro" api-bridge
 ```
 
-**ACL** – urządzenie próbuje pisać do cudzego tematu (w logach brokera: `Denied PUBLISH`):
+**ACL** - urządzenie próbuje pisać do cudzego tematu (w logach brokera: `Denied PUBLISH`):
 
 ```bash
 mq mosquitto_pub -h mosquitto -p 8883 --cafile /certs/ca.crt -u well_rtu_01 -P 'HASLO' \
@@ -315,7 +315,7 @@ mq mosquitto_pub -h mosquitto -p 8883 --cafile /certs/ca.crt -u well_rtu_01 -P '
 sudo docker logs mosquitto 2>&1 | grep Denied
 ```
 
-**Podszycie się** – cudzy `device_id` we własnym temacie (w rejestrze: ODRZUCONO):
+**Podszycie się** - cudzy `device_id` we własnym temacie (w rejestrze: ODRZUCONO):
 
 ```bash
 mq mosquitto_pub -h mosquitto -p 8883 --cafile /certs/ca.crt -u well_rtu_01 -P 'HASLO' \
@@ -323,7 +323,7 @@ mq mosquitto_pub -h mosquitto -p 8883 --cafile /certs/ca.crt -u well_rtu_01 -P '
 cat incydenty/incydenty.csv
 ```
 
-**Ruch jawny i szyfrowany** – w Wiresharku filtr `mqtt` (port 1883) oraz `tcp.port == 8883`.
+**Ruch jawny i szyfrowany** - w Wiresharku filtr `mqtt` (port 1883) oraz `tcp.port == 8883`.
 
 ---
 
