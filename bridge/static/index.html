@@ -138,7 +138,7 @@ const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getProp
 const fmtT = (ms) => new Date(ms).toLocaleTimeString("pl-PL");
 const fmt = (v, d) => (typeof v === "number" ? v.toLocaleString("pl-PL", { minimumFractionDigits: d, maximumFractionDigits: d }) : v ?? "–");
 
-// ---------- wykres liniowy (SVG) ----------
+// wykres liniowy (SVG) 
 function niceTicks(min, max, count = 4) {
   if (min === max) { min -= 1; max += 1; }
   const span = max - min, step0 = span / count, mag = 10 ** Math.floor(Math.log10(step0));
@@ -234,7 +234,7 @@ function hover(chart, e) {
   chart.tip.style.top = `${e.clientY - rect.top + 20}px`;
 }
 
-// ---------- kafelki statusu ----------
+// kafelki statusu 
 // czas odebrania przez SCADA (nasz zegar); stare wiersze bez tej kolumny – czas z JSON-a
 function tOf(r) { return Date.parse(r.czas_odbioru || r.timestamp); }
 
@@ -281,7 +281,7 @@ function renderTable(data) {
     rows.map((r) => `<tr><td>${r.device}</td>${keys.map((k) => `<td>${k === "timestamp" ? fmtT(Date.parse(r[k])) : (r[k] ?? "–")}</td>`).join("")}</tr>`).join("") + `</table>`;
 }
 
-// ---------- rejestr incydentów ----------
+// rejestr incydentów 
 const EVENT = {
   START:     ["Początek", "--critical", "✖"],
   TRWA:      ["Trwa", "--critical", "●"],
@@ -324,7 +324,7 @@ async function renderSummary() {
       <td>${r.probek_przed} / ${r.probek_w_trakcie} / ${r.probek_po}</td><td><code>${r.plik_szczegolow}</code></td></tr>`).join("") + `</table>`;
 }
 
-// ---------- start ----------
+// start
 const charts = [];
 for (const [k, t, u, d] of WELL_CHARTS) charts.push(makeChart(document.getElementById("wells"), k, t, u, d, ["well_rtu_01", "well_rtu_02"]));
 for (const [k, t, u, d] of TANK_CHARTS) charts.push(makeChart(document.getElementById("tank"), k, t, u, d, ["tank_main_01"]));
