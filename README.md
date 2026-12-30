@@ -73,7 +73,7 @@ Wszystkie komendy wykonuje się w folderze projektu `aqua-zdroj`, po jednej.
 ### 1. Pobranie projektu
 
 ```bash
-git clone <adres-repozytorium> aqua-zdroj
+git clone https://github.com/FranciszekRyszka/Lokalna-przepompownia.git aqua-zdroj
 cd aqua-zdroj
 ```
 
