@@ -1,0 +1,9 @@
+name: Proba
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  proba:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "Runner dziala"
